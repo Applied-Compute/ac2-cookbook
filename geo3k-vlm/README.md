@@ -2,10 +2,14 @@
 
 Train a vision-language model on image questions through a
 [self-hosted harness](https://docs.appliedcompute.com/platform/custom-harnesses/self-hosted).
-Each task is a geometry question with a diagram. The Harness API in
-[`harness_server.py`](harness_server.py) makes one model call per question and
+Each task is a geometry question with a diagram. The harness in
+[`harness.py`](src/geo3k_vlm/harness.py) makes one model call per question and
 grades the LaTeX answer itself with `math-verify`: 1 when the final answer
 matches the expected one, 0 otherwise.
+
+The harness is a `Harness` class. You can serve it yourself behind the
+connector, as below, or [hand it to AC2](#run-it-on-ac2-instead), which hosts it
+in a sandbox for the job.
 
 You need the AC2 CLI, Harness Connector credentials, and an OpenAI API key for
 the eval's model.
@@ -75,6 +79,21 @@ It trains `Qwen/Qwen3.5-9B-VL` for one step of 8 tasks with 4 rollouts each and
 prints the training run ID. Check the result with `ac2 train get <train-id>`.
 Training calls the model being trained, so it needs no OpenAI key. Pass
 `--steps` for more.
+
+## Run it on AC2 instead
+
+AC2 can host the same `Geo3kHarness`, so you need neither the Harness API nor
+the connector. Pass the harness to the job:
+
+```bash
+uv run python -m geo3k_vlm.hosted_eval
+uv run python -m geo3k_vlm.hosted_train
+```
+
+The job pushes your project, and AC2 installs it in a sandbox and serves
+`Geo3kHarness` there. Everything the harness imports must be in the project's
+`dependencies`, not an optional extra. The runs record `Geo3kHarness` as their
+harness, and it shows on the project's registry page.
 
 ## How it works
 
