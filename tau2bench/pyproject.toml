@@ -9,13 +9,13 @@ description = "Self-hosted AC2 harness for the tau2-bench customer-service bench
 requires-python = ">=3.12"
 dependencies = [
     "ac2>=0.4.19",
+    "openai>=1.99.0",
     "pydantic>=2.0.0",
 ]
 
 [project.optional-dependencies]
 harness = [
     "fastapi>=0.115.0",
-    "openai>=1.99.0",
     "uvicorn>=0.34.0",
 ]
 

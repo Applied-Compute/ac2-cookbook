@@ -2605,13 +2605,13 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "ac2" },
+    { name = "openai" },
     { name = "pydantic" },
 ]
 
 [package.optional-dependencies]
 harness = [
     { name = "fastapi" },
-    { name = "openai" },
     { name = "uvicorn" },
 ]
 
@@ -2619,7 +2619,7 @@ harness = [
 requires-dist = [
     { name = "ac2", specifier = ">=0.4.19", index = "https://api.appliedcompute.com/v1/pypi/simple/" },
     { name = "fastapi", marker = "extra == 'harness'", specifier = ">=0.115.0" },
-    { name = "openai", marker = "extra == 'harness'", specifier = ">=1.99.0" },
+    { name = "openai", specifier = ">=1.99.0" },
     { name = "pydantic", specifier = ">=2.0.0" },
     { name = "uvicorn", marker = "extra == 'harness'", specifier = ">=0.34.0" },
 ]

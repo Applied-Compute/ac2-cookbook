@@ -8,6 +8,10 @@ loop, the domain tools and database, the simulated customer, and the tau2
 reward. AC2 supplies the model endpoint for the agent, records the trace, and
 stores the score your harness returns.
 
+The harness is a `Harness` class. You can serve it yourself behind the
+connector, as below, or [hand it to AC2](#run-it-on-ac2-instead), which hosts it
+in a sandbox for the job.
+
 You need the AC2 CLI, Harness Connector credentials, and an OpenAI API key. The
 key is used in two places: AC2 stores it as a secret so the eval job can call
 the agent's model, and your harness reads it from the environment for the
@@ -83,6 +87,23 @@ customer. `global_sampling_concurrency` in
 harness at once. Pass `--steps` for more steps. The run saves a checkpoint when
 it finishes.
 
+## Run it on AC2 instead
+
+AC2 can host the same `Tau2Harness`, so you need neither the Harness API nor
+the connector. Pass the harness to the job:
+
+```bash
+uv run python -m tau2bench.hosted_eval
+uv run python -m tau2bench.hosted_train
+```
+
+The job pushes your project, and AC2 installs it in a sandbox and serves
+`Tau2Harness` there. Everything the harness imports must be in the project's
+`dependencies`, not an optional extra. Both scripts pass
+`secrets=["OPENAI_API_KEY"]`, so the harness reads your stored key for the
+simulated customer and the judge. The runs record `Tau2Harness` as their
+harness, and it shows on the project's registry page.
+
 ## How it works
 
 This is a multi-turn harness that also grades:
@@ -102,7 +123,7 @@ This is a multi-turn harness that also grades:
   task's expected actions and checks the required information was
   communicated.
 
-[`harness_server.py`](harness_server.py) keeps rollouts in memory and exposes
+[`Tau2Harness`](src/tau2bench/harness.py) keeps rollouts in memory and serves
 six routes:
 
 | Route | What it does |
@@ -119,17 +140,16 @@ AC2 and forwards them to these private routes.
 
 | File | Responsibility |
 | --- | --- |
-| `harness_server.py` | Harness API, conversation loop, and rollout state |
+| `src/tau2bench/harness.py` | Harness API, conversation loop, and rollout state |
+| `harness_server.py` | Serves the harness for the connector |
 | `src/tau2bench/environments/` | Domain tools and databases |
 | `src/tau2bench/user.py` | Simulated customer |
 | `src/tau2bench/graders/` | tau2 reward |
 | `src/tau2bench/dataloader/` | Fetches tau2-bench tasks, policies, and databases |
 | `src/tau2bench/eval.py` | Eval configuration |
 | `src/tau2bench/train.py` | Training configuration |
+| `src/tau2bench/hosted_eval.py`, `src/tau2bench/hosted_train.py` | The same configurations with AC2 hosting the harness |
 | `upload_dataset.py` | Registers the tau2-bench splits as AC2 datasets |
-
-`.ac2ignore` keeps the harness and benchmark code out of the project AC2
-uploads.
 
 ## Source and license
 
