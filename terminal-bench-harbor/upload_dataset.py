@@ -63,7 +63,7 @@ def main() -> None:
         except DatasetNotFoundError:
             client.datasets.create(
                 dataset,
-                description=f"Terminal-Bench {args.version} tasks run through Harbor by a self-hosted Harness API.",
+                description=f"Terminal-Bench {args.version} tasks run through Harbor by an AC2-hosted harness.",
             )
         client.datasets.add_tasks(dataset, tasks=dataset_tasks)
         print(f"Uploaded {len(dataset_tasks)} tasks to {args.project}/{dataset}")

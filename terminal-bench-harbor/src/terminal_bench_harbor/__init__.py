@@ -1,1 +1,1 @@
-"""Terminal-Bench 2.0 through Harbor on a self-hosted harness."""
+"""Terminal-Bench through Harbor on an AC2-hosted harness."""
