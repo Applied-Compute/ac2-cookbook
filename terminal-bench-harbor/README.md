@@ -16,6 +16,7 @@ trial that ends at the task's agent timeout keeps its reward.
 
 You need the AC2 CLI, a [Modal](https://modal.com) account with a token ID and
 secret from its workspace settings, and an OpenAI API key for the eval's model.
+Training calls the model being trained and needs no key.
 
 ## Set up the project
 
@@ -68,15 +69,38 @@ agent two hours or more. AC2 waits two hours for a rollout and then records it
 as an error. The harness contract has no cancel call, so the Harbor trial and
 its Modal sandbox keep running until Harbor's own timeout.
 
-The example stops at eval: Terminal-Bench task files carry a canary string
-asking that benchmark data never appear in training corpora.
+## Run training
+
+Terminal-Bench task files carry a canary string asking that benchmark data never
+appear in training corpora. A model trained on these tasks can no longer be
+evaluated cleanly on Terminal-Bench 2.0 or 2.1, which share tasks.
+
+```bash
+uv run python -m terminal_bench_harbor.train --agent terminus-2 --dataset terminal-bench-2-1-smoke
+```
+
+It runs one training step of `Qwen/Qwen3-4B` with two rollouts of one task and
+prints the training run ID. Check the run with `ac2 train get <train-id>`. It
+takes the same `--agent` and `--dataset` flags as the eval; pass `--steps`,
+`--samples-per-problem`, or `--problem-batch-size` to run more.
+`global_sampling_concurrency` is set to the number of rollouts in a step, so
+they all start at once, each in its own Modal sandbox.
+
+[`train.py`](src/terminal_bench_harbor/train.py) gives its `max_response_len`
+(32,768) to the harness as well as the job. From it the harness tells Terminus 2
+the context is 3/4 of that and caps each reply at 1/8, so Terminus 2 summarizes
+once its visible history reaches 3/8 of `max_response_len` (12,288 tokens). It
+summarizes that early because AC2 also counts the model's thinking from earlier
+turns and Terminus 2 does not. Each summary adds two model calls, and AC2
+records a rollout that summarizes k times as 1 + 2k episodes, all trained with
+the rollout's reward.
 
 ## How it works
 
-The eval pushes your project and passes it `TerminalBenchHarness` with the agent
+Each job pushes your project and passes it `TerminalBenchHarness` with the agent
 you chose. AC2 installs the project in a sandbox and serves the harness there.
-The eval selects the two Modal secrets, so only that sandbox sees them. One
-sandbox, with 4 CPUs and 16 GiB, serves every rollout of the eval: Terminus 2
+The job selects the two Modal secrets, so only that sandbox sees them. One
+sandbox, with 4 CPUs and 16 GiB, serves every rollout of the job: Terminus 2
 runs there, while OpenCode and mini-swe-agent run in each task's Modal sandbox.
 Everything the harness imports must be in the project's `dependencies`.
 
@@ -109,13 +133,13 @@ the AC2 job.
 - `terminus-2` calls the model from the harness sandbox through LiteLLM. The
   key goes in `llm_kwargs` rather than an environment variable, so concurrent
   rollouts each use their own. Terminus 2 cannot look up the context size of
-  the model AC2 serves, so `max_input_tokens` (128,000 by default) and
-  `TERMINUS_MAX_OUTPUT_TOKENS` set when it summarizes; lower them for a model
-  with a smaller context.
+  the model AC2 serves, so the harness sets it: from `max_response_len` when
+  the job passes one, as training does, and otherwise a 128k context with
+  16,384-token replies, as in the eval.
 - `mini-swe-agent` reads the URL and key from `OPENAI_BASE_URL` and
   `OPENAI_API_KEY` in the sandbox environment.
 
-The harness keeps its Harbor jobs and outputs in memory, in the eval's one
+The harness keeps its Harbor jobs and outputs in memory, in the job's one
 harness sandbox.
 
 To put your own execution system behind the same routes, replace `_run_harbor`
