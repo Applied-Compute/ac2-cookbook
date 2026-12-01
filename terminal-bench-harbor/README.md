@@ -82,18 +82,12 @@ uv run python -m terminal_bench_harbor.train --agent terminus-2 --dataset termin
 It runs one training step of `Qwen/Qwen3.6-35B-A3B` with two rollouts of one task and
 prints the training run ID. Check the run with `ac2 train get <train-id>`. It
 takes the same `--agent` and `--dataset` flags as the eval; pass `--steps`,
-`--samples-per-problem`, or `--problem-batch-size` to run more.
-`global_sampling_concurrency` is set to the number of rollouts in a step, so
-they all start at once, each in its own Modal sandbox.
+`--samples-per-problem`, or `--problem-batch-size` to run more. The rollouts of
+a step all start at once, each in its own Modal sandbox.
 
-[`train.py`](src/terminal_bench_harbor/train.py) gives its `max_response_len`
-(65,536) to the harness as well as the job. From it the harness caps each
-Terminus 2 reply at 1/4 of that, leaving room for the model's thinking, and has
-Terminus 2 summarize once its visible history reaches 1/8 (8,192 tokens). It
-summarizes that early because AC2 also counts the model's thinking from earlier
-turns, which Terminus 2 cannot see. Each summary adds two model calls, and AC2
-records a rollout that summarizes k times as 1 + 2k episodes, all trained with
-the rollout's reward.
+Each rollout gets a `max_response_len` of 65,536 tokens. When a rollout reaches
+it, AC2 cuts the model's reply off and the agent stops, so Harbor's tests grade
+the task as it stands.
 
 ## How it works
 
@@ -132,10 +126,9 @@ the AC2 job.
   key is read from the sandbox environment.
 - `terminus-2` calls the model from the harness sandbox through LiteLLM. The
   key goes in `llm_kwargs` rather than an environment variable, so concurrent
-  rollouts each use their own. Terminus 2 cannot look up the context size of
-  the model AC2 serves, so the harness sets it: from `max_response_len` when
-  the job passes one, as training does, and otherwise a 128k context with
-  16,384-token replies, as in the eval.
+  rollouts each use their own. The harness runs `Terminus2UntilCutOff`, which
+  ends the run at the first reply cut off for length; stock Terminus 2 asks the
+  model again and would carry on past `max_response_len`.
 - `mini-swe-agent` reads the URL and key from `OPENAI_BASE_URL` and
   `OPENAI_API_KEY` in the sandbox environment.
 

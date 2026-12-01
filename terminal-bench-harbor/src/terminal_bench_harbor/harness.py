@@ -20,7 +20,9 @@ from ac2.harness import (
     SubmitResponse,
     UnknownRolloutError,
 )
+from harbor.agents.terminus_2 import Terminus2
 from harbor.job import Job
+from harbor.llms.base import OutputLengthExceededError
 from harbor.models.environment_type import EnvironmentType
 from harbor.models.job.config import DatasetConfig, JobConfig
 from harbor.models.job.result import JobResult
@@ -58,15 +60,10 @@ class _Rollout:
 class TerminalBenchHarness(Harness):
     """Runs each task as a Harbor job with one agent and scores it with Harbor's verifier reward."""
 
-    # Pass the job's max_response_len so Terminus 2 summarizes within it; without it,
-    # Terminus 2 assumes a model with a 128k context.
-    def __init__(
-        self, agent: str = "opencode", max_response_len: int | None = None
-    ) -> None:
+    def __init__(self, agent: str = "opencode") -> None:
         if agent not in AGENTS:
             raise ValueError(f"agent must be one of {AGENTS}, got {agent!r}")
         self._agent = agent
-        self._max_response_len = max_response_len
         self._rollouts: dict[str, _Rollout] = {}
 
     async def submit(self, request: SubmitRequest) -> SubmitResponse:
@@ -79,9 +76,7 @@ class TerminalBenchHarness(Harness):
 
         rollout_id = f"tbench_{uuid.uuid4().hex}"
         execution = asyncio.create_task(
-            _run_harbor(
-                rollout_id, request, dataset, self._agent, self._max_response_len
-            )
+            _run_harbor(rollout_id, request, dataset, self._agent)
         )
         self._rollouts[rollout_id] = _Rollout(execution=execution)
         return SubmitResponse(rollout_id=rollout_id)
@@ -175,17 +170,37 @@ def _output_from_result(result: JobResult) -> RolloutOutput:
     return output
 
 
-def _terminus_sizes(max_response_len: int | None) -> tuple[int, int, int]:
-    """The context Terminus 2 assumes, its reply cap, and the free tokens at which it summarizes."""
-    if max_response_len is None:
-        # The summary and answer calls need at least 2 * 16,384 + 4,000 free.
-        return 128_000, 16_384, 36_864
-    # A reply with thinking needs room. AC2 also counts the model's thinking from earlier
-    # turns, which Terminus 2 cannot see and which can be several times its visible history,
-    # so Terminus 2 summarizes once its visible history reaches 1/8 of max_response_len.
-    reply = max_response_len // 4
-    summarize_at_free = 2 * reply + 4_096
-    return max_response_len // 8 + summarize_at_free, reply, summarize_at_free
+class _CutOff(Exception):
+    pass
+
+
+class Terminus2UntilCutOff(Terminus2):
+    """Terminus 2 that ends its run at the first reply cut off for length.
+
+    AC2 cuts replies off once the rollout reaches max_response_len. Stock Terminus 2 asks
+    again and carries on past it; ending the run lets Harbor grade the task as it stands.
+    """
+
+    async def run(self, *args, **kwargs) -> None:
+        call = self._llm.call
+        cut_off = False
+
+        # Terminus 2 retries failed calls, and AC2 can start a retry as a new episode with a fresh
+        # budget, so no call goes to the model after the cut-off.
+        async def call_until_cut_off(*call_args, **call_kwargs):
+            nonlocal cut_off
+            if not cut_off:
+                try:
+                    return await call(*call_args, **call_kwargs)
+                except OutputLengthExceededError:
+                    cut_off = True
+            raise _CutOff
+
+        self._llm.call = call_until_cut_off
+        try:
+            await super().run(*args, **kwargs)
+        except _CutOff:
+            pass
 
 
 async def _run_harbor(
@@ -193,7 +208,6 @@ async def _run_harbor(
     request: SubmitRequest,
     dataset: HarborDataset,
     agent: str,
-    max_response_len: int | None,
 ) -> JobResult:
     if agent == "opencode":
         opencode_config = {
@@ -218,24 +232,13 @@ async def _run_harbor(
             env={"AC2_ROLLOUT_API_KEY": request.ac_api_key},
         )
     elif agent == "terminus-2":
-        input_tokens, output_tokens, summarize_at_free = _terminus_sizes(
-            max_response_len
-        )
         # Terminus 2 calls the model from this process, so the rollout's key goes to LiteLLM.
         agent_config = AgentConfig(
-            name="terminus-2",
+            import_path=f"{__name__}:{Terminus2UntilCutOff.__name__}",
             model_name="openai/model",
             kwargs={
                 "api_base": request.ac_api_url,
-                "llm_kwargs": {
-                    "api_key": request.ac_api_key,
-                    "max_tokens": output_tokens,
-                },
-                "proactive_summarization_threshold": summarize_at_free,
-                "model_info": {
-                    "max_input_tokens": input_tokens,
-                    "max_output_tokens": output_tokens,
-                },
+                "llm_kwargs": {"api_key": request.ac_api_key},
             },
         )
     else:

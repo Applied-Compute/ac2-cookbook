@@ -13,9 +13,6 @@ from ac2.sdk.run_config import (
 
 from terminal_bench_harbor.harness import AGENTS, TerminalBenchHarness
 
-# Also given to the harness, so Terminus 2 summarizes within it.
-MAX_RESPONSE_LEN = 65536
-
 
 def main() -> None:
     parser = argparse.ArgumentParser()
@@ -27,8 +24,6 @@ def main() -> None:
     parser.add_argument("--samples-per-problem", type=int, default=2)
     parser.add_argument("--problem-batch-size", type=int, default=1)
     args = parser.parse_args()
-
-    harness = TerminalBenchHarness(agent=args.agent, max_response_len=MAX_RESPONSE_LEN)
 
     client = Client(project=args.project)
     run = client.train.run(
@@ -45,15 +40,11 @@ def main() -> None:
                 ),
                 tasks=TasksConfig(
                     datasets=(TrainDatasetConfig(ac2_dataset_name=args.dataset),),
-                    harness=harness,
+                    harness=TerminalBenchHarness(agent=args.agent),
                 ),
                 rollout=RolloutConfig(
                     n_inference_replicas=1,
-                    max_response_len=MAX_RESPONSE_LEN,
-                    # Some tasks give the agent two hours or more, plus the sandbox build and tests.
-                    sample_timeout=10800,
-                    global_sampling_concurrency=args.samples_per_problem
-                    * args.problem_batch_size,
+                    max_response_len=65536,
                 ),
                 eval=EvalConfig(mode="off"),
             ),
