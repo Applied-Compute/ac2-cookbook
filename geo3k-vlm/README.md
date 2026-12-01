@@ -23,7 +23,7 @@ ac2 secrets put --key OPENAI_API_KEY --value <openai-api-key>
 `upload_dataset.py` reads a pinned revision of
 [hiyouga/geometry3k](https://huggingface.co/datasets/hiyouga/geometry3k) and
 creates `geo3k-train` (2,100 tasks) and `geo3k-validation` (300 tasks). The
-upload is about 60 MB. The eval job calls the eval's model, `gpt-5.6-luna`, so
+upload is about 60 MB. The eval job calls the eval's model, `gpt-6-luna`, so
 the OpenAI key is stored in AC2 and the harness does not need it.
 
 ## Run the eval
@@ -32,7 +32,7 @@ the OpenAI key is stored in AC2 and the harness does not need it.
 uv run python -m geo3k_vlm.eval
 ```
 
-It runs 8 validation tasks through the harness with `gpt-5.6-luna` and prints
+It runs 8 validation tasks through the harness with `gpt-6-luna` and prints
 the eval ID. Check the result with `ac2 eval get <eval-id>`.
 
 ## Run training
