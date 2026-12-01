@@ -34,7 +34,7 @@ ac2 secrets put --key OPENAI_API_KEY --value <openai-api-key>
 creates the `terminal-bench` dataset with all 89 tasks and
 `terminal-bench-smoke` with three short ones (`fix-git`,
 `openssl-selfsigned-cert`, and `regex-log`). The eval job calls the eval's
-model, `gpt-5.6-luna`, so the OpenAI key is stored in AC2; the agent only
+model, `gpt-6-luna`, so the OpenAI key is stored in AC2; the agent only
 receives a key scoped to its rollout.
 
 Pass `--version 2.1` to upload Terminal-Bench 2.1 instead, as
@@ -48,7 +48,7 @@ pinned version, and the task name, so the harness runs either.
 uv run python -m terminal_bench_harbor.eval
 ```
 
-It runs the three tasks in `terminal-bench-smoke` on `gpt-5.6-luna` through
+It runs the three tasks in `terminal-bench-smoke` on `gpt-6-luna` through
 the harness and prints the eval ID. Check the result with
 `ac2 eval get <eval-id>`. Each task starts its own Modal sandbox and gives the
 agent 15 minutes. Pass `--model` for another model, and
