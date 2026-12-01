@@ -2,7 +2,16 @@ from __future__ import annotations
 
 import argparse
 
-from ac2.sdk import Client, TrainingConfig, TrainingCustomHarnessConfig
+from ac2.sdk import Client, ExperimentConfig, RunConfig
+from ac2.sdk.run_config import (
+    EvalConfig,
+    RolloutConfig,
+    StepConfig,
+    TasksConfig,
+    TrainDatasetConfig,
+)
+
+from swebench_opencode.harness import SwebenchHarness
 
 
 def main() -> None:
@@ -17,18 +26,31 @@ def main() -> None:
 
     client = Client(project=args.project)
     run = client.train.run(
-        TrainingConfig(
+        RunConfig(
             model=args.model,
-            n_inference_replicas=1,
-            num_train_steps=args.steps,
-            samples_per_problem=args.samples_per_problem,
-            problem_batch_size=args.problem_batch_size,
-            global_sampling_concurrency=args.samples_per_problem
-            * args.problem_batch_size,
-            ac2_train_dataset=args.dataset,
-            custom_harness=TrainingCustomHarnessConfig(),
-            eval_mode="off",
             name="swebench-opencode-smoke",
+            # Harbor creates each task's sandbox on Modal.
+            secrets=["MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET"],
+            experiment_cfg=ExperimentConfig(
+                step=StepConfig(
+                    num_train_steps=args.steps,
+                    samples_per_problem=args.samples_per_problem,
+                    problem_batch_size=args.problem_batch_size,
+                ),
+                tasks=TasksConfig(
+                    datasets=(TrainDatasetConfig(ac2_dataset_name=args.dataset),),
+                    harness=SwebenchHarness(),
+                ),
+                rollout=RolloutConfig(
+                    n_inference_replicas=1,
+                    max_response_len=32768,
+                    # Sandbox build (30 min), then OpenCode and the tests (50 min each).
+                    sample_timeout=9000,
+                    global_sampling_concurrency=args.samples_per_problem
+                    * args.problem_batch_size,
+                ),
+                eval=EvalConfig(mode="off"),
+            ),
         )
     )
     print(run.train_id)
