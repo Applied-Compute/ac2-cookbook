@@ -2,23 +2,16 @@ from __future__ import annotations
 
 import argparse
 
-from ac2.sdk import Client, TrainingConfig, TrainingCustomHarnessConfig
+from ac2.sdk import Client, ExperimentConfig, RunConfig
+from ac2.sdk.run_config import (
+    EvalConfig,
+    RolloutConfig,
+    StepConfig,
+    TasksConfig,
+    TrainDatasetConfig,
+)
 
-
-def config(steps: int) -> TrainingConfig:
-    return TrainingConfig(
-        model="Qwen/Qwen3.5-9B-VL",
-        n_inference_replicas=1,
-        num_train_steps=steps,
-        samples_per_problem=4,
-        problem_batch_size=8,
-        global_sampling_concurrency=32,
-        ac2_train_dataset="geo3k-train",
-        custom_harness=TrainingCustomHarnessConfig(),
-        max_response_len=8192,
-        eval_mode="off",
-        name="geo3k-vlm",
-    )
+from geo3k_vlm.harness import Geo3kHarness
 
 
 def main() -> None:
@@ -28,7 +21,29 @@ def main() -> None:
     args = parser.parse_args()
 
     client = Client(project=args.project)
-    run = client.train.run(config(args.steps))
+    run = client.train.run(
+        RunConfig(
+            model="Qwen/Qwen3.5-9B-VL",
+            name="geo3k-vlm",
+            experiment_cfg=ExperimentConfig(
+                step=StepConfig(
+                    num_train_steps=args.steps,
+                    samples_per_problem=4,
+                    problem_batch_size=8,
+                ),
+                rollout=RolloutConfig(
+                    n_inference_replicas=1,
+                    global_sampling_concurrency=32,
+                    max_response_len=8192,
+                ),
+                eval=EvalConfig(mode="off"),
+                tasks=TasksConfig(
+                    datasets=(TrainDatasetConfig(ac2_dataset_name="geo3k-train"),),
+                    harness=Geo3kHarness(),
+                ),
+            ),
+        )
+    )
     print(run.train_id)
 
 
