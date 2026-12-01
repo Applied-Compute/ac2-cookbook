@@ -3,10 +3,14 @@
 Runnable examples for evaluating and training agents on
 [AC2](https://docs.appliedcompute.com/) with your own harness.
 
-Each example in the table below is a
-[self-hosted harness](https://docs.appliedcompute.com/platform/custom-harnesses/self-hosted):
-the agent and its tools run on your infrastructure, while AC2 serves the model
-and runs the eval or training job.
+Each benchmark example is a
+[harness](https://docs.appliedcompute.com/platform/harnesses) that AC2 hosts:
+the job passes a `Harness` class from your project, and AC2 runs it in a
+sandbox, serves the model, and runs the eval or training job.
+[byoh-smoke-example](byoh-smoke-example/) also shows the
+[self-hosted](https://docs.appliedcompute.com/platform/custom-harnesses/self-hosted)
+setup, where the harness runs on your infrastructure behind the Harness
+Connector.
 
 ## Getting started
 
@@ -19,21 +23,22 @@ you in and gives `uv` access to the AC2 package index, which every example's
 
 You also need:
 
-- Harness Connector credentials. An organization admin creates them once with
-  `ac2 harness credentials create`.
-- An OpenAI API key. The baseline evals call `gpt-5.6-luna`.
+- An OpenAI API key for the evals' model, stored as an AC2 secret.
 - A [Modal](https://modal.com) account for `swebench-opencode` and
-  `terminal-bench-harbor`, which run their sandboxes there.
+  `terminal-bench-harbor`, which run their sandboxes there. Their READMEs store
+  a Modal token ID and secret as AC2 secrets.
+- Harness Connector credentials, only to run `byoh-smoke-example` self-hosted.
+  An organization admin creates them once with `ac2 harness credentials create`.
 
-Start with [byoh-smoke-example](byoh-smoke-example/). It checks your
-credentials, network, and connector with three questions before you run a
+Start with [byoh-smoke-example](byoh-smoke-example/). It runs the smallest
+harness on three questions, so you can check your setup before you run a
 benchmark.
 
 ## Examples
 
-Apart from the smoke example, each one uses a public benchmark. Every README
-follows the same steps: set up the project, start your services, run the eval,
-then run training. The benchmark READMEs end with How it works.
+Apart from the smoke example, each one uses a public benchmark. Every benchmark
+README follows the same steps: set up the project, run the eval, then run
+training. The benchmark READMEs end with How it works.
 `terminal-bench-harbor` is eval-only.
 
 | Directory | Benchmark | Shows |
@@ -44,20 +49,22 @@ then run training. The benchmark READMEs end with How it works.
 | [terminal-bench-harbor](terminal-bench-harbor/) | Terminal-Bench | A terminal agent run through Harbor on Modal (eval only) |
 | [geo3k-vlm](geo3k-vlm/) | Geometry3K | Training a vision-language model |
 
-## How a self-hosted harness connects to AC2
+## How AC2 runs a harness
 
-- **Harness API**: an HTTP server you run. AC2 calls it to start a rollout (one
-  attempt at one task), check its status, and collect its outputs.
-- **Harness Connector**: `ac2 harness connect`, run next to your server. It makes
-  an outbound connection to AC2 and forwards requests to your Harness API, so the
-  server stays private.
+- **Harness**: a `Harness` subclass in your project. Its six methods start a
+  rollout (one attempt at one task), report its status, collect its outputs,
+  and grade it.
+- **Hosting**: the eval or training config takes an instance of the class. The
+  job pushes your project, and AC2 installs it in a sandbox and serves the
+  harness there for the job, so everything the harness imports must be in the
+  project's `dependencies`. Secrets the harness needs, such as the Modal token,
+  are selected on the job with `secrets=[...]`.
 - **Model endpoint**: each rollout request carries a URL and key. Your agent
   sends its model calls there; AC2 serves the model selected for the job (in
   training, the model being trained) and records the trace.
-- **Grading**: your harness scores each rollout and returns the score to AC2.
+- **Grading**: the harness scores each rollout and returns the score to AC2.
 
-The [custom harness overview](https://docs.appliedcompute.com/platform/custom-harnesses)
-describes the Harness API and the connector. For the grading endpoints, see
-[`byoh-smoke-example/src/byoh_smoke_example/harness.py`](byoh-smoke-example/src/byoh_smoke_example/harness.py).
-The smoke example also shows how to hand the same harness to AC2 to host
-instead.
+The [harness docs](https://docs.appliedcompute.com/platform/harnesses) describe
+the class and its methods. To run the same class on your own infrastructure
+instead, see [byoh-smoke-example](byoh-smoke-example/), which serves it behind
+the Harness Connector.
