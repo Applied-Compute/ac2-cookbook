@@ -3,23 +3,23 @@ from __future__ import annotations
 import asyncio
 import uuid
 from dataclasses import dataclass
-from typing import Annotated, Any
+from typing import Any
 
-from ac2.harness.types import (
+from ac2.harness import (
     GradingStatus,
     GradingStatusResponse,
-    RolloutRequest,
+    Harness,
+    InvalidHarnessRequestError,
     RolloutStatus,
     ScoreResponse,
     StatusResponse,
     SubmitGradingRequest,
-    SubmitPayload,
+    SubmitRequest,
     SubmitResponse,
+    UnknownRolloutError,
 )
 from ac2.runtime import Environment, FunctionCall
-from fastapi import FastAPI, Header, HTTPException
 from openai import AsyncOpenAI
-from pydantic import BaseModel
 
 from tau2bench.dataloader import load_tau2_policy
 from tau2bench.environments import AirlineEnvironment, RetailEnvironment
@@ -53,11 +53,6 @@ DOMAIN_ENVIRONMENT: dict[str, type[Environment]] = {
 }
 
 
-class RolloutOutput(BaseModel):
-    num_messages: int
-    termination_reason: str | None = None
-
-
 @dataclass
 class Rollout:
     env: Environment | None
@@ -66,18 +61,86 @@ class Rollout:
     grading: asyncio.Task[ScoreResponse] | None = None
 
 
-app = FastAPI()
-openai_client = AsyncOpenAI(timeout=180)
-rollouts: dict[str, Rollout] = {}
-rollout_ids_by_key: dict[str, str] = {}
+class Tau2Harness(Harness):
+    """Runs a tau2-bench conversation for each task and scores it with the tau2 reward."""
+
+    def __init__(self) -> None:
+        self._rollouts: dict[str, Rollout] = {}
+
+    async def submit(self, request: SubmitRequest) -> SubmitResponse:
+        env_params = request.task.env_params or {}
+        env_class = DOMAIN_ENVIRONMENT.get(str(env_params.get("domain")))
+        if env_class is None or "user_instructions" not in env_params:
+            raise InvalidHarnessRequestError(
+                "env_params needs a tau2-bench domain and user_instructions"
+            )
+        env = env_class()
+        messages: list[dict[str, Any]] = []
+        rollout_id = f"tau2_{uuid.uuid4().hex}"
+        self._rollouts[rollout_id] = Rollout(
+            env=env,
+            messages=messages,
+            conversation=asyncio.create_task(run_conversation(request, env, messages)),
+        )
+        return SubmitResponse(rollout_id=rollout_id)
+
+    async def get_status(self, rollout_id: str) -> StatusResponse:
+        conversation = self._rollout(rollout_id).conversation
+        if not conversation.done():
+            return StatusResponse(status=RolloutStatus.running)
+        if conversation.exception() is not None:
+            return StatusResponse(
+                status=RolloutStatus.failed, error_message=_error(conversation)
+            )
+        return StatusResponse(status=RolloutStatus.completed)
+
+    async def collect_outputs(self, rollout_id: str) -> dict[str, Any] | None:
+        rollout = self._rollout(rollout_id)
+        if _error(rollout.conversation) is not None:
+            rollout.env = None
+            return None
+        return {
+            "num_messages": len(rollout.messages),
+            "termination_reason": getattr(rollout.env, "termination_reason", None),
+        }
+
+    async def submit_grading(self, request: SubmitGradingRequest) -> None:
+        rollout = self._rollout(request.rollout_id)
+        if rollout.grading is None:
+            rollout.grading = asyncio.create_task(run_grading(request, rollout))
+
+    async def get_grading_status(self, rollout_id: str) -> GradingStatusResponse:
+        grading = self._grading(rollout_id)
+        if not grading.done():
+            return GradingStatusResponse(status=GradingStatus.running)
+        if grading.exception() is not None:
+            return GradingStatusResponse(
+                status=GradingStatus.failed, error_message=_error(grading)
+            )
+        return GradingStatusResponse(status=GradingStatus.completed)
+
+    async def collect_score(self, rollout_id: str) -> ScoreResponse:
+        score = await self._grading(rollout_id)
+        self._rollout(rollout_id).env = None
+        return score
+
+    def _rollout(self, rollout_id: str) -> Rollout:
+        if rollout_id not in self._rollouts:
+            raise UnknownRolloutError(f"Unknown rollout {rollout_id}")
+        return self._rollouts[rollout_id]
+
+    def _grading(self, rollout_id: str) -> asyncio.Task[ScoreResponse]:
+        grading = self._rollout(rollout_id).grading
+        if grading is None:
+            raise UnknownRolloutError(f"Rollout {rollout_id} has no grading")
+        return grading
 
 
 async def run_conversation(
-    request: SubmitPayload, env: Environment, messages: list[dict[str, Any]]
+    request: SubmitRequest, env: Environment, messages: list[dict[str, Any]]
 ) -> None:
     env_params = request.task.env_params or {}
     await env.setup(env_params)
-    user = Tau2BenchUser(env_params["user_instructions"], openai_client)
     tools = [
         {
             "type": "function",
@@ -95,9 +158,13 @@ async def run_conversation(
     )
     messages.append({"role": "system", "content": system_prompt})
 
-    async with AsyncOpenAI(
-        api_key=request.ac_api_key, base_url=request.ac_api_url, timeout=180
-    ) as model:
+    async with (
+        AsyncOpenAI(timeout=180) as customer_model,
+        AsyncOpenAI(
+            api_key=request.ac_api_key, base_url=request.ac_api_url, timeout=180
+        ) as model,
+    ):
+        user = Tau2BenchUser(env_params["user_instructions"], customer_model)
         while not env.terminated:
             if len(messages) > MAX_STEPS:
                 env.terminated = True
@@ -152,99 +219,10 @@ async def run_conversation(
 async def run_grading(request: SubmitGradingRequest, rollout: Rollout) -> ScoreResponse:
     if request.rollout_status is RolloutStatus.failed:
         raise RuntimeError("The rollout failed before it finished.")
-    return await grade(
-        request.task.grader_params or {}, rollout.messages, rollout.env, openai_client
-    )
-
-
-@app.post("/submit", response_model=SubmitResponse)
-async def submit(
-    request: SubmitPayload,
-    idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
-) -> SubmitResponse:
-    if idempotency_key not in rollout_ids_by_key:
-        env_params = request.task.env_params or {}
-        env_class = DOMAIN_ENVIRONMENT.get(str(env_params.get("domain")))
-        if env_class is None or "user_instructions" not in env_params:
-            raise HTTPException(
-                status_code=422,
-                detail="env_params needs a tau2-bench domain and user_instructions",
-            )
-        env = env_class()
-        messages: list[dict[str, Any]] = []
-        rollout_id = f"tau2_{uuid.uuid4().hex}"
-        rollouts[rollout_id] = Rollout(
-            env=env,
-            messages=messages,
-            conversation=asyncio.create_task(run_conversation(request, env, messages)),
+    async with AsyncOpenAI(timeout=180) as judge_model:
+        return await grade(
+            request.task.grader_params or {}, rollout.messages, rollout.env, judge_model
         )
-        rollout_ids_by_key[idempotency_key] = rollout_id
-    return SubmitResponse(rollout_id=rollout_ids_by_key[idempotency_key])
-
-
-@app.post("/get_status", response_model=StatusResponse)
-async def get_status(request: RolloutRequest) -> StatusResponse:
-    conversation = _rollout(request.rollout_id).conversation
-    if not conversation.done():
-        return StatusResponse(status=RolloutStatus.running)
-    if conversation.exception() is not None:
-        return StatusResponse(
-            status=RolloutStatus.failed, error_message=_error(conversation)
-        )
-    return StatusResponse(status=RolloutStatus.completed)
-
-
-@app.post("/collect_outputs", response_model=RolloutOutput | None)
-async def collect_outputs(request: RolloutRequest) -> RolloutOutput | None:
-    rollout = _rollout(request.rollout_id)
-    if _error(rollout.conversation) is not None:
-        rollout.env = None
-        return None
-    return RolloutOutput(
-        num_messages=len(rollout.messages),
-        termination_reason=getattr(rollout.env, "termination_reason", None),
-    )
-
-
-@app.post("/submit_grading")
-async def submit_grading(request: SubmitGradingRequest) -> dict[str, str]:
-    rollout = _rollout(request.rollout_id)
-    if rollout.grading is None:
-        rollout.grading = asyncio.create_task(run_grading(request, rollout))
-    return {}
-
-
-@app.post("/get_grading_status", response_model=GradingStatusResponse)
-async def get_grading_status(request: RolloutRequest) -> GradingStatusResponse:
-    grading = _grading(request.rollout_id)
-    if not grading.done():
-        return GradingStatusResponse(status=GradingStatus.running)
-    if grading.exception() is not None:
-        return GradingStatusResponse(
-            status=GradingStatus.failed, error_message=_error(grading)
-        )
-    return GradingStatusResponse(status=GradingStatus.completed)
-
-
-@app.post("/collect_score", response_model=ScoreResponse)
-async def collect_score(request: RolloutRequest) -> ScoreResponse:
-    score = await _grading(request.rollout_id)
-    _rollout(request.rollout_id).env = None
-    return score
-
-
-def _rollout(rollout_id: str) -> Rollout:
-    rollout = rollouts.get(rollout_id)
-    if rollout is None:
-        raise HTTPException(status_code=404, detail="Unknown rollout")
-    return rollout
-
-
-def _grading(rollout_id: str) -> asyncio.Task[ScoreResponse]:
-    grading = _rollout(rollout_id).grading
-    if grading is None:
-        raise HTTPException(status_code=404, detail="Grading was not submitted")
-    return grading
 
 
 def _error(task: asyncio.Task[Any]) -> str | None:

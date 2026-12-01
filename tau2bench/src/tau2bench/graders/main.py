@@ -28,7 +28,7 @@ from openai import AsyncOpenAI
 
 Messages = list[dict[str, Any]]
 
-JUDGE_MODEL = "gpt-5.6-luna"
+JUDGE_MODEL = "gpt-6-luna"
 
 
 class RewardType(str, Enum):
