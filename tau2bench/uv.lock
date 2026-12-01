@@ -2609,21 +2609,12 @@ dependencies = [
     { name = "pydantic" },
 ]
 
-[package.optional-dependencies]
-harness = [
-    { name = "fastapi" },
-    { name = "uvicorn" },
-]
-
 [package.metadata]
 requires-dist = [
     { name = "ac2", specifier = ">=0.4.19", index = "https://api.appliedcompute.com/v1/pypi/simple/" },
-    { name = "fastapi", marker = "extra == 'harness'", specifier = ">=0.115.0" },
     { name = "openai", specifier = ">=1.99.0" },
     { name = "pydantic", specifier = ">=2.0.0" },
-    { name = "uvicorn", marker = "extra == 'harness'", specifier = ">=0.34.0" },
 ]
-provides-extras = ["harness"]
 
 [[package]]
 name = "tenacity"

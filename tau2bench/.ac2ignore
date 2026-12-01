@@ -20,5 +20,4 @@ build/
 .idea/
 .vscode/
 .DS_Store
-harness_server.py
 upload_dataset.py
