@@ -1006,25 +1006,24 @@ dependencies = [
     { name = "openai" },
 ]
 
-[package.optional-dependencies]
-harness = [
+[package.dev-dependencies]
+dev = [
     { name = "datasets" },
-    { name = "fastapi" },
     { name = "pillow" },
-    { name = "uvicorn" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "ac2", specifier = ">=0.4.19", index = "https://api.appliedcompute.com/v1/pypi/simple/" },
-    { name = "datasets", marker = "extra == 'harness'", specifier = ">=4.0.0" },
-    { name = "fastapi", marker = "extra == 'harness'", specifier = ">=0.115.0" },
     { name = "math-verify", specifier = ">=0.8.0" },
     { name = "openai", specifier = ">=1.0.0" },
-    { name = "pillow", marker = "extra == 'harness'", specifier = ">=10.0.0" },
-    { name = "uvicorn", marker = "extra == 'harness'", specifier = ">=0.34.0" },
 ]
-provides-extras = ["harness"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "datasets", specifier = ">=4.0.0" },
+    { name = "pillow", specifier = ">=10.0.0" },
+]
 
 [[package]]
 name = "google-api-core"

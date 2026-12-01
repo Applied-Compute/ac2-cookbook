@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "geo3k-vlm"
 version = "0.1.0"
-description = "Train a vision-language model on Geometry3K through a self-hosted harness."
+description = "Train a vision-language model on Geometry3K through an AC2-hosted harness."
 requires-python = ">=3.12"
 dependencies = [
     "ac2>=0.4.19",
@@ -13,12 +13,10 @@ dependencies = [
     "openai>=1.0.0",
 ]
 
-[project.optional-dependencies]
-harness = [
+[dependency-groups]
+dev = [
     "datasets>=4.0.0",
-    "fastapi>=0.115.0",
     "pillow>=10.0.0",
-    "uvicorn>=0.34.0",
 ]
 
 [tool.uv]
