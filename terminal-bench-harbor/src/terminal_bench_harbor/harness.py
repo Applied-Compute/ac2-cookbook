@@ -180,10 +180,12 @@ def _terminus_sizes(max_response_len: int | None) -> tuple[int, int, int]:
     if max_response_len is None:
         # The summary and answer calls need at least 2 * 16,384 + 4,000 free.
         return 128_000, 16_384, 36_864
-    # AC2 also counts the model's thinking from earlier turns and Terminus 2 does not,
-    # so Terminus 2 summarizes once its visible history reaches 3/8 of max_response_len.
-    reply = max_response_len // 8
-    return max_response_len * 3 // 4, reply, 3 * reply
+    # A reply with thinking needs room. AC2 also counts the model's thinking from earlier
+    # turns, which Terminus 2 cannot see and which can be several times its visible history,
+    # so Terminus 2 summarizes once its visible history reaches 1/8 of max_response_len.
+    reply = max_response_len // 4
+    summarize_at_free = 2 * reply + 4_096
+    return max_response_len // 8 + summarize_at_free, reply, summarize_at_free
 
 
 async def _run_harbor(

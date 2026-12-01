@@ -79,7 +79,7 @@ evaluated cleanly on Terminal-Bench 2.0 or 2.1, which share tasks.
 uv run python -m terminal_bench_harbor.train --agent terminus-2 --dataset terminal-bench-2-1-smoke
 ```
 
-It runs one training step of `Qwen/Qwen3-4B` with two rollouts of one task and
+It runs one training step of `Qwen/Qwen3.6-35B-A3B` with two rollouts of one task and
 prints the training run ID. Check the run with `ac2 train get <train-id>`. It
 takes the same `--agent` and `--dataset` flags as the eval; pass `--steps`,
 `--samples-per-problem`, or `--problem-batch-size` to run more.
@@ -87,11 +87,11 @@ takes the same `--agent` and `--dataset` flags as the eval; pass `--steps`,
 they all start at once, each in its own Modal sandbox.
 
 [`train.py`](src/terminal_bench_harbor/train.py) gives its `max_response_len`
-(32,768) to the harness as well as the job. From it the harness tells Terminus 2
-the context is 3/4 of that and caps each reply at 1/8, so Terminus 2 summarizes
-once its visible history reaches 3/8 of `max_response_len` (12,288 tokens). It
+(65,536) to the harness as well as the job. From it the harness caps each
+Terminus 2 reply at 1/4 of that, leaving room for the model's thinking, and has
+Terminus 2 summarize once its visible history reaches 1/8 (8,192 tokens). It
 summarizes that early because AC2 also counts the model's thinking from earlier
-turns and Terminus 2 does not. Each summary adds two model calls, and AC2
+turns, which Terminus 2 cannot see. Each summary adds two model calls, and AC2
 records a rollout that summarizes k times as 1 + 2k episodes, all trained with
 the rollout's reward.
 

@@ -14,14 +14,14 @@ from ac2.sdk.run_config import (
 from terminal_bench_harbor.harness import AGENTS, TerminalBenchHarness
 
 # Also given to the harness, so Terminus 2 summarizes within it.
-MAX_RESPONSE_LEN = 32768
+MAX_RESPONSE_LEN = 65536
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--project", default="terminal-bench-harbor")
     parser.add_argument("--dataset", default="terminal-bench-smoke")
-    parser.add_argument("--model", default="Qwen/Qwen3-4B")
+    parser.add_argument("--model", default="Qwen/Qwen3.6-35B-A3B")
     parser.add_argument("--agent", choices=AGENTS, default="opencode")
     parser.add_argument("--steps", type=int, default=1)
     parser.add_argument("--samples-per-problem", type=int, default=2)
