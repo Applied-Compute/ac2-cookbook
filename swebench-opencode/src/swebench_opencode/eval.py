@@ -5,6 +5,8 @@ import argparse
 from ac2.runtime import ModelConfiguration
 from ac2.sdk import Client, CustomHarnessConfig, EvalConfig
 
+from swebench_opencode.harness import SwebenchHarness
+
 
 def main() -> None:
     parser = argparse.ArgumentParser()
@@ -17,12 +19,15 @@ def main() -> None:
     client = Client(project=args.project)
     run = client.eval.run(
         EvalConfig(
+            harness=SwebenchHarness(),
             dataset=args.dataset,
             max_parallel=args.max_parallel,
             name="swebench-opencode",
             custom_harness=CustomHarnessConfig(
                 model=ModelConfiguration(model=args.model),
             ),
+            # Harbor creates each task's sandbox on Modal.
+            secrets=["MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET"],
         )
     )
     print(run.eval_id)

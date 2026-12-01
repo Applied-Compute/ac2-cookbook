@@ -5,18 +5,12 @@ build-backend = "hatchling.build"
 [project]
 name = "swebench-opencode"
 version = "0.1.0"
-description = "Self-hosted AC2 harness running OpenCode on SWE-bench Verified through Harbor."
+description = "AC2-hosted harness running OpenCode on SWE-bench Verified through Harbor."
 requires-python = ">=3.12"
 dependencies = [
     "ac2>=0.4.19",
     "harbor[modal]==0.20.0",
     "pydantic>=2.0.0",
-]
-
-[project.optional-dependencies]
-harness = [
-    "fastapi>=0.115.0",
-    "uvicorn>=0.34.0",
 ]
 
 [tool.uv]

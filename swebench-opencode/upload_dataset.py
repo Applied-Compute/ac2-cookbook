@@ -55,7 +55,7 @@ def main() -> None:
     except DatasetNotFoundError:
         client.datasets.create(
             args.dataset,
-            description="SWE-bench Verified tasks run through Harbor by a self-hosted Harness API.",
+            description="SWE-bench Verified tasks run through Harbor by an AC2-hosted harness.",
         )
     client.datasets.add_tasks(args.dataset, tasks=tasks)
     print(f"Uploaded {len(tasks)} task(s) to {args.project}/{args.dataset}")
