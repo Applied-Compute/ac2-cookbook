@@ -23,7 +23,7 @@ You need the AC2 CLI and:
 
 - A [Modal](https://modal.com) account. The sandboxes run there and Modal bills
   you for them. Create a token ID and secret in your Modal workspace settings.
-- An OpenAI API key for the eval's model, `gpt-5.6-luna`. Training calls the
+- An OpenAI API key for the eval's model, `gpt-6-luna`. Training calls the
   model being trained and needs no key.
 
 ## Set up the project
