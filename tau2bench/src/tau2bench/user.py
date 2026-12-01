@@ -14,7 +14,7 @@ from openai import AsyncOpenAI
 
 STOP_SIGNALS = ("###STOP###", "###TRANSFER###", "###OUT-OF-SCOPE###")
 
-USER_SIMULATOR_MODEL = "gpt-5.6-luna"
+USER_SIMULATOR_MODEL = "gpt-6-luna"
 
 GLOBAL_GUIDELINES = """\
 # User Simulation Guidelines

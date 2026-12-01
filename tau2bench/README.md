@@ -31,7 +31,7 @@ ac2 secrets put --key OPENAI_API_KEY --value <openai-api-key>
 uv run python -m tau2bench.eval
 ```
 
-It runs the 20 airline test tasks on `gpt-5.6-luna` through the harness and
+It runs the 20 airline test tasks on `gpt-6-luna` through the harness and
 prints the eval ID. Check the result with `ac2 eval get <eval-id>`. Pass
 `--model` for another model. For the retail domain, upload it with
 `upload_dataset.py --domain retail` and pass `--dataset tau2bench-retail-test`.
@@ -68,7 +68,7 @@ This is a multi-turn harness that also grades:
 - The agent's model calls go to the `ac_api_url` and `ac_api_key` AC2 sends
   with `/submit`, using the model name `policy`. The harness executes every
   tool call against an in-memory copy of the domain database.
-- The simulated customer calls `gpt-5.6-luna` with your OpenAI key, and
+- The simulated customer calls `gpt-6-luna` with your OpenAI key, and
   so does the natural-language judge for tasks whose reward includes
   `NL_ASSERTION`. Those calls are not part of the AC2 trace.
 - The eval and training configs pass no grader. AC2 asks the harness for the
