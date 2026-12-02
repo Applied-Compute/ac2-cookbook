@@ -4,7 +4,7 @@
 [harness](https://docs.appliedcompute.com/platform/harnesses) that AC2 hosts,
 whose API is a front for an execution system. For each task the harness starts
 a [Harbor](https://github.com/harbor-framework/harbor) job; Harbor runs the
-agent you choose (OpenCode, Terminus 2, or mini-swe-agent) against a Modal
+agent you choose (OpenCode or mini-swe-agent) against a Modal
 sandbox and then runs the task's tests. AC2 serves the harness in a sandbox for
 the job, supplies the model endpoint for the agent, records the trace, and
 stores the score the harness returns.
@@ -16,6 +16,7 @@ trial that ends at the task's agent timeout keeps its reward.
 
 You need the AC2 CLI, a [Modal](https://modal.com) account with a token ID and
 secret from its workspace settings, and an OpenAI API key for the eval's model.
+Training calls the model being trained and needs no key.
 
 ## Set up the project
 
@@ -57,9 +58,6 @@ agent 15 minutes. Pass `--model` for another model, and
 `--agent` sets the agent Harbor runs for every rollout:
 
 - `opencode`, the default, runs the OpenCode CLI in the sandbox.
-- `terminus-2` runs Harbor's Terminus 2 in the harness sandbox. It drives a
-  tmux session in the task's sandbox and summarizes its history when its
-  context runs low.
 - `mini-swe-agent` installs mini-swe-agent in the sandbox and runs it there.
 
 Pass `--dataset terminal-bench` or `--dataset terminal-bench-2-1` to run all 89
@@ -68,16 +66,31 @@ agent two hours or more. AC2 waits two hours for a rollout and then records it
 as an error. The harness contract has no cancel call, so the Harbor trial and
 its Modal sandbox keep running until Harbor's own timeout.
 
-The example stops at eval: Terminal-Bench task files carry a canary string
-asking that benchmark data never appear in training corpora.
+## Run training
+
+Terminal-Bench task files carry a canary string asking that benchmark data never
+appear in training corpora. A model trained on these tasks can no longer be
+evaluated cleanly on Terminal-Bench 2.0 or 2.1, which share tasks.
+
+```bash
+uv run python -m terminal_bench_harbor.train --dataset terminal-bench-2-1-smoke
+```
+
+It runs one training step of `Qwen/Qwen3.6-35B-A3B` with two rollouts of one task and
+prints the training run ID. Check the run with `ac2 train get <train-id>`. It
+takes the same `--agent` and `--dataset` flags as the eval; pass `--steps`,
+`--samples-per-problem`, or `--problem-batch-size` to run more. The rollouts of
+a step all start at once, each in its own Modal sandbox.
+
+Each rollout gets a `max_response_len` of 65,536 tokens.
 
 ## How it works
 
-The eval pushes your project and passes it `TerminalBenchHarness` with the agent
+Each job pushes your project and passes it `TerminalBenchHarness` with the agent
 you chose. AC2 installs the project in a sandbox and serves the harness there.
-The eval selects the two Modal secrets, so only that sandbox sees them. One
-sandbox, with 4 CPUs and 16 GiB, serves every rollout of the eval: Terminus 2
-runs there, while OpenCode and mini-swe-agent run in each task's Modal sandbox.
+The job selects the two Modal secrets, so only that sandbox sees them. One
+sandbox, with 4 CPUs and 16 GiB, serves every rollout of the job, and the agent
+runs in each task's Modal sandbox.
 Everything the harness imports must be in the project's `dependencies`.
 
 `TerminalBenchHarness` in
@@ -106,16 +119,10 @@ the AC2 job.
 
 - `opencode` gets one OpenCode provider whose `baseURL` is the URL and whose
   key is read from the sandbox environment.
-- `terminus-2` calls the model from the harness sandbox through LiteLLM. The
-  key goes in `llm_kwargs` rather than an environment variable, so concurrent
-  rollouts each use their own. Terminus 2 cannot look up the context size of
-  the model AC2 serves, so `max_input_tokens` (128,000 by default) and
-  `TERMINUS_MAX_OUTPUT_TOKENS` set when it summarizes; lower them for a model
-  with a smaller context.
 - `mini-swe-agent` reads the URL and key from `OPENAI_BASE_URL` and
   `OPENAI_API_KEY` in the sandbox environment.
 
-The harness keeps its Harbor jobs and outputs in memory, in the eval's one
+The harness keeps its Harbor jobs and outputs in memory, in the job's one
 harness sandbox.
 
 To put your own execution system behind the same routes, replace `_run_harbor`

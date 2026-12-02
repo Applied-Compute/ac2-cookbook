@@ -28,10 +28,7 @@ from harbor.models.trial.config import AgentConfig, EnvironmentConfig
 from harbor.trial.errors import AgentTimeoutError
 from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
 
-AGENTS = ("opencode", "terminus-2", "mini-swe-agent")
-TERMINUS_MAX_OUTPUT_TOKENS = 16_384
-# Room for the summary and answer calls: at least 2 * TERMINUS_MAX_OUTPUT_TOKENS + 4,000.
-TERMINUS_SUMMARIZE_AT_FREE_TOKENS = 36_864
+AGENTS = ("opencode", "mini-swe-agent")
 
 
 class HarborDataset(BaseModel):
@@ -61,14 +58,10 @@ class _Rollout:
 class TerminalBenchHarness(Harness):
     """Runs each task as a Harbor job with one agent and scores it with Harbor's verifier reward."""
 
-    # max_input_tokens is the context Terminus 2 assumes; lower it for a model with a smaller context.
-    def __init__(
-        self, agent: str = "opencode", max_input_tokens: int = 128_000
-    ) -> None:
+    def __init__(self, agent: str = "opencode") -> None:
         if agent not in AGENTS:
             raise ValueError(f"agent must be one of {AGENTS}, got {agent!r}")
         self._agent = agent
-        self._max_input_tokens = max_input_tokens
         self._rollouts: dict[str, _Rollout] = {}
 
     async def submit(self, request: SubmitRequest) -> SubmitResponse:
@@ -81,9 +74,7 @@ class TerminalBenchHarness(Harness):
 
         rollout_id = f"tbench_{uuid.uuid4().hex}"
         execution = asyncio.create_task(
-            _run_harbor(
-                rollout_id, request, dataset, self._agent, self._max_input_tokens
-            )
+            _run_harbor(rollout_id, request, dataset, self._agent)
         )
         self._rollouts[rollout_id] = _Rollout(execution=execution)
         return SubmitResponse(rollout_id=rollout_id)
@@ -182,7 +173,6 @@ async def _run_harbor(
     request: SubmitRequest,
     dataset: HarborDataset,
     agent: str,
-    max_input_tokens: int,
 ) -> JobResult:
     if agent == "opencode":
         opencode_config = {
@@ -205,24 +195,6 @@ async def _run_harbor(
             model_name="ac2/model",
             kwargs={"version": "1.18.10", "opencode_config": opencode_config},
             env={"AC2_ROLLOUT_API_KEY": request.ac_api_key},
-        )
-    elif agent == "terminus-2":
-        # Terminus 2 calls the model from this process, so the rollout's key goes to LiteLLM.
-        agent_config = AgentConfig(
-            name="terminus-2",
-            model_name="openai/model",
-            kwargs={
-                "api_base": request.ac_api_url,
-                "llm_kwargs": {
-                    "api_key": request.ac_api_key,
-                    "max_tokens": TERMINUS_MAX_OUTPUT_TOKENS,
-                },
-                "proactive_summarization_threshold": TERMINUS_SUMMARIZE_AT_FREE_TOKENS,
-                "model_info": {
-                    "max_input_tokens": max_input_tokens,
-                    "max_output_tokens": TERMINUS_MAX_OUTPUT_TOKENS,
-                },
-            },
         )
     else:
         agent_config = AgentConfig(
