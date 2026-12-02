@@ -4,7 +4,7 @@
 [harness](https://docs.appliedcompute.com/platform/harnesses) that AC2 hosts,
 whose API is a front for an execution system. For each task the harness starts
 a [Harbor](https://github.com/harbor-framework/harbor) job; Harbor runs the
-agent you choose (OpenCode, Terminus 2, or mini-swe-agent) against a Modal
+agent you choose (OpenCode or mini-swe-agent) against a Modal
 sandbox and then runs the task's tests. AC2 serves the harness in a sandbox for
 the job, supplies the model endpoint for the agent, records the trace, and
 stores the score the harness returns.
@@ -58,9 +58,6 @@ agent 15 minutes. Pass `--model` for another model, and
 `--agent` sets the agent Harbor runs for every rollout:
 
 - `opencode`, the default, runs the OpenCode CLI in the sandbox.
-- `terminus-2` runs Harbor's Terminus 2 in the harness sandbox. It drives a
-  tmux session in the task's sandbox and summarizes its history when its
-  context runs low.
 - `mini-swe-agent` installs mini-swe-agent in the sandbox and runs it there.
 
 Pass `--dataset terminal-bench` or `--dataset terminal-bench-2-1` to run all 89
@@ -76,7 +73,7 @@ appear in training corpora. A model trained on these tasks can no longer be
 evaluated cleanly on Terminal-Bench 2.0 or 2.1, which share tasks.
 
 ```bash
-uv run python -m terminal_bench_harbor.train --agent terminus-2 --dataset terminal-bench-2-1-smoke
+uv run python -m terminal_bench_harbor.train --dataset terminal-bench-2-1-smoke
 ```
 
 It runs one training step of `Qwen/Qwen3.6-35B-A3B` with two rollouts of one task and
@@ -92,8 +89,8 @@ Each rollout gets a `max_response_len` of 65,536 tokens.
 Each job pushes your project and passes it `TerminalBenchHarness` with the agent
 you chose. AC2 installs the project in a sandbox and serves the harness there.
 The job selects the two Modal secrets, so only that sandbox sees them. One
-sandbox, with 4 CPUs and 16 GiB, serves every rollout of the job: Terminus 2
-runs there, while OpenCode and mini-swe-agent run in each task's Modal sandbox.
+sandbox, with 4 CPUs and 16 GiB, serves every rollout of the job, and the agent
+runs in each task's Modal sandbox.
 Everything the harness imports must be in the project's `dependencies`.
 
 `TerminalBenchHarness` in
@@ -122,9 +119,6 @@ the AC2 job.
 
 - `opencode` gets one OpenCode provider whose `baseURL` is the URL and whose
   key is read from the sandbox environment.
-- `terminus-2` calls the model from the harness sandbox through LiteLLM. The
-  key goes in `llm_kwargs` rather than an environment variable, so concurrent
-  rollouts each use their own.
 - `mini-swe-agent` reads the URL and key from `OPENAI_BASE_URL` and
   `OPENAI_API_KEY` in the sandbox environment.
 

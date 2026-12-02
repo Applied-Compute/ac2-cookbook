@@ -28,7 +28,7 @@ from harbor.models.trial.config import AgentConfig, EnvironmentConfig
 from harbor.trial.errors import AgentTimeoutError
 from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
 
-AGENTS = ("opencode", "terminus-2", "mini-swe-agent")
+AGENTS = ("opencode", "mini-swe-agent")
 
 
 class HarborDataset(BaseModel):
@@ -195,16 +195,6 @@ async def _run_harbor(
             model_name="ac2/model",
             kwargs={"version": "1.18.10", "opencode_config": opencode_config},
             env={"AC2_ROLLOUT_API_KEY": request.ac_api_key},
-        )
-    elif agent == "terminus-2":
-        # Terminus 2 calls the model from this process, so the rollout's key goes to LiteLLM.
-        agent_config = AgentConfig(
-            name="terminus-2",
-            model_name="openai/model",
-            kwargs={
-                "api_base": request.ac_api_url,
-                "llm_kwargs": {"api_key": request.ac_api_key},
-            },
         )
     else:
         agent_config = AgentConfig(
