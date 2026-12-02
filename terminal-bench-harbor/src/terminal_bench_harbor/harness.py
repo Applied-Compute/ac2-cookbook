@@ -20,9 +20,7 @@ from ac2.harness import (
     SubmitResponse,
     UnknownRolloutError,
 )
-from harbor.agents.terminus_2 import Terminus2
 from harbor.job import Job
-from harbor.llms.base import OutputLengthExceededError
 from harbor.models.environment_type import EnvironmentType
 from harbor.models.job.config import DatasetConfig, JobConfig
 from harbor.models.job.result import JobResult
@@ -170,39 +168,6 @@ def _output_from_result(result: JobResult) -> RolloutOutput:
     return output
 
 
-class _CutOff(Exception):
-    pass
-
-
-class Terminus2UntilCutOff(Terminus2):
-    """Terminus 2 that ends its run at the first reply cut off for length.
-
-    AC2 cuts replies off once the rollout reaches max_response_len. Stock Terminus 2 asks
-    again and carries on past it; ending the run lets Harbor grade the task as it stands.
-    """
-
-    async def run(self, *args, **kwargs) -> None:
-        call = self._llm.call
-        cut_off = False
-
-        # Terminus 2 retries failed calls, and AC2 can start a retry as a new episode with a fresh
-        # budget, so no call goes to the model after the cut-off.
-        async def call_until_cut_off(*call_args, **call_kwargs):
-            nonlocal cut_off
-            if not cut_off:
-                try:
-                    return await call(*call_args, **call_kwargs)
-                except OutputLengthExceededError:
-                    cut_off = True
-            raise _CutOff
-
-        self._llm.call = call_until_cut_off
-        try:
-            await super().run(*args, **kwargs)
-        except _CutOff:
-            pass
-
-
 async def _run_harbor(
     rollout_id: str,
     request: SubmitRequest,
@@ -234,7 +199,7 @@ async def _run_harbor(
     elif agent == "terminus-2":
         # Terminus 2 calls the model from this process, so the rollout's key goes to LiteLLM.
         agent_config = AgentConfig(
-            import_path=f"{__name__}:{Terminus2UntilCutOff.__name__}",
+            name="terminus-2",
             model_name="openai/model",
             kwargs={
                 "api_base": request.ac_api_url,

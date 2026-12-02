@@ -85,9 +85,7 @@ takes the same `--agent` and `--dataset` flags as the eval; pass `--steps`,
 `--samples-per-problem`, or `--problem-batch-size` to run more. The rollouts of
 a step all start at once, each in its own Modal sandbox.
 
-Each rollout gets a `max_response_len` of 65,536 tokens. When a rollout reaches
-it, AC2 cuts the model's reply off and the agent stops, so Harbor's tests grade
-the task as it stands.
+Each rollout gets a `max_response_len` of 65,536 tokens.
 
 ## How it works
 
@@ -126,9 +124,7 @@ the AC2 job.
   key is read from the sandbox environment.
 - `terminus-2` calls the model from the harness sandbox through LiteLLM. The
   key goes in `llm_kwargs` rather than an environment variable, so concurrent
-  rollouts each use their own. The harness runs `Terminus2UntilCutOff`, which
-  ends the run at the first reply cut off for length; stock Terminus 2 asks the
-  model again and would carry on past `max_response_len`.
+  rollouts each use their own.
 - `mini-swe-agent` reads the URL and key from `OPENAI_BASE_URL` and
   `OPENAI_API_KEY` in the sandbox environment.
 
