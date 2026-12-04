@@ -161,9 +161,6 @@ class AirlineEnvironment(Environment):
     async def teardown(self) -> None:
         return None
 
-    def _save_db(self) -> None:
-        return None
-
     def _get_user(self, user_id: str) -> User:
         if user_id not in self._db.users:
             raise ValueError(f"User {user_id} not found")
@@ -333,7 +330,6 @@ class AirlineEnvironment(Environment):
 
         self._db.reservations[reservation_id] = reservation
         self._db.users[user_id].reservations.append(reservation_id)
-        self._save_db()
         return _to_json(reservation)
 
     @tool("Calculate the result of a mathematical expression.")
@@ -355,7 +351,6 @@ class AirlineEnvironment(Environment):
         refunds = [Payment(payment_id=p.payment_id, amount=-p.amount) for p in reservation.payment_history]
         reservation.payment_history.extend(refunds)
         reservation.status = "cancelled"
-        self._save_db()
         return _to_json(reservation)
 
     @tool("Get the details of a reservation.")
@@ -440,7 +435,6 @@ class AirlineEnvironment(Environment):
             if payment_id not in user.payment_methods:
                 certificate = Certificate(id=payment_id, amount=amount)
                 user.payment_methods[payment_id] = certificate.model_dump()
-                self._save_db()
                 return f"Certificate {payment_id} added to user {user_id} with amount {amount}."
         raise ValueError("Too many certificates")
 
@@ -470,7 +464,6 @@ class AirlineEnvironment(Environment):
 
         reservation.total_baggages = total_baggages
         reservation.nonfree_baggages = nonfree_baggages
-        self._save_db()
         return _to_json(reservation)
 
     @tool("Update the flight information of a reservation.")
@@ -530,7 +523,6 @@ class AirlineEnvironment(Environment):
 
         reservation.flights = reservation_flights
         reservation.cabin = cabin
-        self._save_db()
         return _to_json(reservation)
 
     @tool("Update the passenger information of a reservation.")
@@ -544,7 +536,6 @@ class AirlineEnvironment(Environment):
         if len(passengers_list) != len(reservation.passengers):
             raise ValueError("Number of passengers does not match")
         reservation.passengers = [Passenger(**p) for p in passengers_list]
-        self._save_db()
         return _to_json(reservation)
 
     @tool("Get the status of a flight.")
