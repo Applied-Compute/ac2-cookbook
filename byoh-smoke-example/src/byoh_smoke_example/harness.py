@@ -19,6 +19,10 @@ from ac2.runtime import Message
 from openai import AsyncOpenAI
 
 
+# AC2 can repeat status and score requests, so a finished rollout stays this long.
+FINISHED_ROLLOUT_RETENTION_SECONDS = 60 * 60
+
+
 class SmokeHarness(Harness):
     """Asks the model each task's question and scores whether the answer contains `expected_answer`."""
 
@@ -36,6 +40,7 @@ class SmokeHarness(Harness):
         if not rollout.done():
             return StatusResponse(status=RolloutStatus.running)
         if rollout.exception() is not None:
+            self._forget_later(rollout_id)
             return StatusResponse(status=RolloutStatus.failed, error_message=_error_message(rollout))
         return StatusResponse(status=RolloutStatus.completed)
 
@@ -67,7 +72,17 @@ class SmokeHarness(Harness):
     async def collect_score(self, rollout_id: str) -> ScoreResponse:
         if rollout_id not in self._scores:
             raise UnknownRolloutError(f"Rollout {rollout_id} has no score")
+        self._forget_later(rollout_id)
         return self._scores[rollout_id]
+
+    def _forget_later(self, rollout_id: str) -> None:
+        asyncio.get_running_loop().call_later(
+            FINISHED_ROLLOUT_RETENTION_SECONDS, self._forget, rollout_id
+        )
+
+    def _forget(self, rollout_id: str) -> None:
+        self._rollouts.pop(rollout_id, None)
+        self._scores.pop(rollout_id, None)
 
     def _rollout(self, rollout_id: str) -> asyncio.Task[str]:
         if rollout_id not in self._rollouts:

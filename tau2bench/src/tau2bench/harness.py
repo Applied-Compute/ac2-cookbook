@@ -61,6 +61,10 @@ class Rollout:
     grading: asyncio.Task[ScoreResponse] | None = None
 
 
+# AC2 can repeat status and score requests, so a finished rollout stays this long.
+FINISHED_ROLLOUT_RETENTION_SECONDS = 60 * 60
+
+
 class Tau2Harness(Harness):
     """Runs a tau2-bench conversation for each task and scores it with the tau2 reward."""
 
@@ -89,6 +93,7 @@ class Tau2Harness(Harness):
         if not conversation.done():
             return StatusResponse(status=RolloutStatus.running)
         if conversation.exception() is not None:
+            self._forget_later(rollout_id)
             return StatusResponse(
                 status=RolloutStatus.failed, error_message=_error(conversation)
             )
@@ -114,6 +119,7 @@ class Tau2Harness(Harness):
         if not grading.done():
             return GradingStatusResponse(status=GradingStatus.running)
         if grading.exception() is not None:
+            self._forget_later(rollout_id)
             return GradingStatusResponse(
                 status=GradingStatus.failed, error_message=_error(grading)
             )
@@ -121,8 +127,19 @@ class Tau2Harness(Harness):
 
     async def collect_score(self, rollout_id: str) -> ScoreResponse:
         score = await self._grading(rollout_id)
-        self._rollout(rollout_id).env = None
+        rollout = self._rollout(rollout_id)
+        rollout.env = None
+        rollout.messages = []
+        self._forget_later(rollout_id)
         return score
+
+    def _forget_later(self, rollout_id: str) -> None:
+        asyncio.get_running_loop().call_later(
+            FINISHED_ROLLOUT_RETENTION_SECONDS, self._forget, rollout_id
+        )
+
+    def _forget(self, rollout_id: str) -> None:
+        self._rollouts.pop(rollout_id, None)
 
     def _rollout(self, rollout_id: str) -> Rollout:
         if rollout_id not in self._rollouts:

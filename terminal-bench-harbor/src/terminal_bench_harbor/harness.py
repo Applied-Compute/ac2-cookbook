@@ -55,6 +55,10 @@ class _Rollout:
     output: RolloutOutput | None = None
 
 
+# AC2 can repeat status and score requests, so a finished rollout stays this long.
+FINISHED_ROLLOUT_RETENTION_SECONDS = 60 * 60
+
+
 class TerminalBenchHarness(Harness):
     """Runs each task as a Harbor job with one agent and scores it with Harbor's verifier reward."""
 
@@ -83,6 +87,8 @@ class TerminalBenchHarness(Harness):
         if not self._rollout(rollout_id).execution.done():
             return StatusResponse(status=RolloutStatus.running)
         output = await self._outputs(rollout_id)
+        if output.error:
+            self._forget_later(rollout_id)
         return StatusResponse(
             status=RolloutStatus.failed if output.error else RolloutStatus.completed,
             error_message=output.error and output.error[:2000],
@@ -98,6 +104,7 @@ class TerminalBenchHarness(Harness):
     async def get_grading_status(self, rollout_id: str) -> GradingStatusResponse:
         output = await self._outputs(rollout_id)
         if _reward(output) is None:
+            self._forget_later(rollout_id)
             return GradingStatusResponse(
                 status=GradingStatus.failed,
                 error_message=output.error and output.error[:2000],
@@ -109,6 +116,7 @@ class TerminalBenchHarness(Harness):
         reward = _reward(output)
         if reward is None:
             raise InvalidHarnessRequestError("No Harbor reward")
+        self._forget_later(rollout_id)
         return ScoreResponse(
             score=reward,
             reasoning=f"Harbor verifier reward={reward}",
@@ -127,6 +135,14 @@ class TerminalBenchHarness(Harness):
             output = _output_from_result(result)
         rollout.output = output
         return output
+
+    def _forget_later(self, rollout_id: str) -> None:
+        asyncio.get_running_loop().call_later(
+            FINISHED_ROLLOUT_RETENTION_SECONDS, self._forget, rollout_id
+        )
+
+    def _forget(self, rollout_id: str) -> None:
+        self._rollouts.pop(rollout_id, None)
 
     def _rollout(self, rollout_id: str) -> _Rollout:
         rollout = self._rollouts.get(rollout_id)
