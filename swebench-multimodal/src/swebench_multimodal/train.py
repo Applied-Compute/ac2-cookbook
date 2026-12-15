@@ -18,7 +18,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--project", default="swebench-multimodal")
     parser.add_argument("--dataset", default="swebench-multimodal-smoke")
-    parser.add_argument("--model", default="Qwen/Qwen3.5-9B-VL")
+    parser.add_argument("--model", default="Qwen/Qwen3.8-27B-VL")
     parser.add_argument("--steps", type=int, default=1)
     parser.add_argument("--samples-per-problem", type=int, default=2)
     parser.add_argument("--problem-batch-size", type=int, default=1)
@@ -43,7 +43,12 @@ def main() -> None:
                 ),
                 rollout=RolloutConfig(
                     n_inference_replicas=1,
-                    max_response_len=65536,
+                    # Counts tool output too; rollouts here often pass 100K tokens.
+                    max_response_len=131072,
+                    # Sandbox build (30 min), then OpenCode and the tests (50 min each).
+                    sample_timeout=9000,
+                    global_sampling_concurrency=args.samples_per_problem
+                    * args.problem_batch_size,
                 ),
                 eval=EvalConfig(mode="off"),
             ),

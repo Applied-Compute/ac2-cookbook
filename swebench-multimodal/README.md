@@ -4,14 +4,16 @@ A [harness](https://docs.appliedcompute.com/platform/harnesses) that runs the
 unmodified OpenCode CLI on
 [SWE-bench Multimodal](https://www.swebench.com/multimodal.html) tasks with a
 vision-language model. The tasks are JavaScript issues (Chart.js, p5.js,
-marked, react-pdf, and wp-calypso) whose reports include screenshots. For each
-task the harness starts a [Harbor](https://github.com/harbor-framework/harbor)
-job; Harbor runs OpenCode in a Modal sandbox built from the task's SWE-bench
-image and then runs the task's tests. AC2 hosts the harness, serves the model
-OpenCode calls, and records the trace.
+marked, react-pdf, and wp-calypso), most of whose reports include screenshots.
+For each task the harness starts a
+[Harbor](https://github.com/harbor-framework/harbor) job; Harbor runs OpenCode
+in a Modal sandbox built from the task's SWE-bench image and then runs the
+task's tests. AC2 hosts the harness, serves the model OpenCode calls, and
+records the trace.
 
-The screenshots ship inside each task, so the model sees them without network
-access: the issue text points at files in `/testbed/issue_screenshots/`, and
+While OpenCode runs, the sandbox can reach only the model's host, so the agent
+cannot download the upstream fix. The screenshots therefore ship inside each
+task: the issue text points at files in `/testbed/issue_screenshots/`, and
 OpenCode's `read` tool sends an image file to the model as an image.
 
 The harness also grades: the score is the reward Harbor's verifier writes, 1
@@ -43,13 +45,14 @@ ac2 secrets put --key OPENAI_API_KEY --value <openai-api-key>
 `upload_dataset.py` reads the dev split of SWE-bench Multimodal at a pinned
 revision, downloads each issue's screenshots, and creates three datasets:
 
-- `swebench-multimodal-train`: 77 tasks.
-- `swebench-multimodal-heldout`: 20 tasks, every fifth task, for evaluation.
+- `swebench-multimodal-train`: 75 tasks.
+- `swebench-multimodal-heldout`: 19 tasks for evaluation, every fifth of the
+  tasks that are not smoke tasks.
 - `swebench-multimodal-smoke`: three training tasks, `chartjs__Chart.js-8162`,
   `diegomura__react-pdf-433`, and `markedjs__marked-1435`.
 
-The dev split has 102 tasks. Five are left out because their tests fail with
-the gold patch applied or pass without any change:
+The dev split has 102 tasks. Eight are left out. Five have tests that fail
+with the gold patch applied or pass without any change:
 
 - `Automattic__wp-calypso-21635`: the gold patch adds the `cpf` npm package,
   which the image does not have and the eval script does not install.
@@ -60,8 +63,22 @@ the gold patch applied or pass without any change:
 - `processing__p5.js-3680` and `processing__p5.js-4561`: their tests pass
   without any change to the code.
 
-The upload is about 50 MB, almost all of it screenshots. The 510-task test
-split is not used because its tests are not public.
+Two have existing tests that fail on some runs with the gold patch applied,
+on a timeout or a download: `processing__p5.js-5771` failed in four of six runs
+and `processing__p5.js-5855` in one of five. The other 11 p5.js tasks passed
+every run.
+
+The last, `Automattic__wp-calypso-23991`, has a 10 MB GIF as its screenshot.
+The task is then 14 MB, over the 8 MB that AC2 accepts in the request that
+carries a task to the harness, so its rollouts fail with HTTP 413.
+
+Of the 94 tasks kept, 87 have at least one screenshot in the issue; seven
+Chart.js tasks have none. The upload is about 34 MB, most of it screenshots. The
+510-task test split is not used because its tests are not public.
+
+Running the upload again adds nothing. If you change how `upload_dataset.py`
+builds a task, upload into a new project: a changed task is added beside the
+old one, not in place of it.
 
 ## Run the eval
 
@@ -81,12 +98,13 @@ an image from the task's public SWE-bench image.
 uv run python -m swebench_multimodal.train
 ```
 
-It runs one training step of `Qwen/Qwen3.5-9B-VL` with two rollouts of one
+It runs one training step of `Qwen/Qwen3.8-27B-VL` with two rollouts of one
 smoke task and prints the training run ID. Check the run with
 `ac2 train get <train-id>`. Pass `--dataset swebench-multimodal-train`,
 `--steps`, `--samples-per-problem`, or `--problem-batch-size` to run more. The
 `-VL` suffix on the model name enables image training. Each rollout gets a
-`max_response_len` of 65,536 tokens.
+`max_response_len` of 131,072 tokens, which counts what the tools return as
+well as what the model writes.
 
 ## How it works
 
@@ -101,14 +119,27 @@ Harbor task the way Harbor's SWE-bench adapter does and stores the whole task
 directory in the AC2 task's `env_params`, with the screenshots base64-encoded:
 
 - `environment/Dockerfile` starts from the task's prebuilt
-  `swebench/sweb.eval.x86_64.*` image and copies the screenshots to
-  `/testbed/issue_screenshots/`. The repository is `/testbed`, and its
-  `.git/info/exclude` hides the screenshots from git. With the screenshots
-  outside the repository, `gpt-6-luna` looked for them inside it.
+  `swebench/sweb.eval.x86_64.*` image, installs ripgrep, and copies the
+  screenshots to `/testbed/issue_screenshots/`. OpenCode's `grep` and `glob`
+  tools download ripgrep on first use, which fails once the network is off.
+  The repository is `/testbed`. The image makes every file executable, so the
+  Dockerfile turns off git's `core.fileMode`; otherwise `git status` and
+  `git diff` list every file. The repository's `.git/info/exclude` hides the
+  screenshots from git. With the screenshots outside the repository,
+  `gpt-6-luna` looked for them inside it.
 - `instruction.md` is the issue text with each screenshot URL replaced by the
   file's path, and a closing sentence that points at the screenshots.
   Without that sentence `gpt-6-luna` did not open the screenshots. A link that
   is not an image stays a URL.
+- `task.toml` has the adapter's timeouts and resources, and unlike the adapter
+  sets `network_mode = "no-network"` for the agent. The harness adds the host of
+  the model URL to the allowlist, so while OpenCode runs the sandbox reaches
+  that host and nothing else. With open internet access, `Qwen/Qwen3.8-27B-VL`
+  downloaded the upstream fix from GitHub in every rollout it solved. Other
+  links in an issue, such as attached sample files, are unreachable too. The
+  sandbox is online while Harbor installs OpenCode and while the tests run,
+  in the same sandbox, so a process the agent left running would be online
+  during the tests.
 - `tests/eval.sh` is the `swebench` package's eval script for the task, and
   `tests/parse.py` grades its log with `swebench`'s report code, as the
   official SWE-bench harness does. Some eval scripts install packages or
@@ -140,7 +171,9 @@ OpenCode reads a screenshot it sends the image to the model in a user message.
 Without that declaration OpenCode replaces the image with an error message.
 The task images pin the repository's Node version with nvm in `/usr/local/nvm`,
 so the agent's environment sets `NVM_DIR` and clears `NODE_VERSION`, and
-Harbor installs OpenCode's own Node in `~/.nvm`.
+Harbor installs OpenCode's own Node in `~/.nvm`. `BASH_ENV` names a file the
+Dockerfile writes that puts the repository's Node first on `PATH`, so the
+commands OpenCode runs use the same Node as the tests.
 The task's settings give OpenCode and the tests 50 minutes each.
 
 The harness keeps its Harbor jobs and outputs in memory, in the job's one

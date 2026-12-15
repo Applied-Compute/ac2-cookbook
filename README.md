@@ -24,9 +24,9 @@ you in and gives `uv` access to the AC2 package index, which every example's
 You also need:
 
 - An OpenAI API key for the evals' model, stored as an AC2 secret.
-- A [Modal](https://modal.com) account for `swebench-opencode` and
-  `terminal-bench-harbor`, which run their sandboxes there. Their READMEs store
-  a Modal token ID and secret as AC2 secrets.
+- A [Modal](https://modal.com) account for `swebench-opencode`,
+  `swebench-multimodal`, and `terminal-bench-harbor`, which run their sandboxes
+  there. Their READMEs store a Modal token ID and secret as AC2 secrets.
 - Harness Connector credentials, only to run `byoh-smoke-example` self-hosted.
   An organization admin creates them once with `ac2 harness credentials create`.
 

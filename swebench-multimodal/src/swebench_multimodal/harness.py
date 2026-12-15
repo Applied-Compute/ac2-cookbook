@@ -3,10 +3,12 @@ from __future__ import annotations
 import asyncio
 import base64
 import math
+import shutil
 import tempfile
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from ac2.harness import (
     GradingStatus,
@@ -214,11 +216,18 @@ async def _run_harbor(
                         # Gives OpenCode its own nvm; the image's nvm pins the repo's Node.
                         "NVM_DIR": "/root/.nvm",
                         "NODE_VERSION": "",
+                        # OpenCode runs on its Node 22; its shells go back to the repo's Node.
+                        "BASH_ENV": "/etc/repo-node.sh",
                     },
+                    # The task turns the network off while OpenCode runs.
+                    extra_allowed_hosts=[urlsplit(request.ac_api_url).hostname],
                 )
             ],
             environment=EnvironmentConfig(type=EnvironmentType.MODAL),
             tasks=[TaskConfig(path=task_dir)],
         )
     )
-    return await job.run()
+    try:
+        return await job.run()
+    finally:
+        shutil.rmtree(task_dir.parent, ignore_errors=True)

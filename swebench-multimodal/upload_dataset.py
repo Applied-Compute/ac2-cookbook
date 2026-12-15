@@ -17,13 +17,16 @@ SMOKE_TASKS = (
     "diegomura__react-pdf-433",
     "markedjs__marked-1435",
 )
-# Their tests fail with the gold patch or pass without any change; see the README.
+# Left out; the README gives the reason for each.
 DROPPED = (
     "Automattic__wp-calypso-21635",
+    "Automattic__wp-calypso-23991",
     "diegomura__react-pdf-1552",
     "processing__p5.js-3680",
     "processing__p5.js-3709",
     "processing__p5.js-4561",
+    "processing__p5.js-5771",
+    "processing__p5.js-5855",
 )
 IMAGE_EXTENSIONS = {
     "image/png": "png",
@@ -44,6 +47,8 @@ timeout_sec = 3000.0
 
 [agent]
 timeout_sec = 3000.0
+# With internet access, a model downloads the upstream fix; harness.py allows only the model's host.
+network_mode = "no-network"
 
 [environment]
 build_timeout_sec = 1800.0
@@ -57,6 +62,13 @@ FROM {image}
 WORKDIR /testbed
 RUN curl -LsSf https://astral.sh/uv/0.7.13/install.sh | sh
 RUN mkdir -p /logs
+# The image makes every file executable; without this, git status and git diff list every file.
+RUN git config core.fileMode false
+# OpenCode's grep and glob tools download this build of ripgrep on first use; the agent has no network by then.
+RUN curl -LsSf https://github.com/BurntSushi/ripgrep/releases/download/15.1.0/ripgrep-15.1.0-x86_64-unknown-linux-musl.tar.gz \\
+    | tar -xz -C /usr/local/bin --strip-components=1 ripgrep-15.1.0-x86_64-unknown-linux-musl/rg
+# The agent's shells source this (BASH_ENV in harness.py) to use the repo's Node, as the tests do.
+RUN echo "export PATH=$(dirname "$(command -v node)"):\\$PATH" > /etc/repo-node.sh
 """
 
 # eval.sh is the SWE-bench eval script; parse.py grades its log as the SWE-bench harness does.
@@ -119,7 +131,9 @@ def harbor_task(row: dict) -> dict:
     spec = make_test_spec(row, namespace="swebench")
     dockerfile = DOCKERFILE.format(image=spec.instance_image_key)
     binary_files = {}
-    for url in json.loads(row["image_assets"])["problem_statement"]:
+    # Some issues list the same screenshot twice.
+    urls = dict.fromkeys(json.loads(row["image_assets"])["problem_statement"])
+    for url in urls:
         screenshot = download_screenshot(url)
         if screenshot is None:
             continue
@@ -180,10 +194,10 @@ def main() -> None:
                 env_params=env_params,
             )
         )
-    # Every fifth task is held out for evaluation.
-    heldout = tasks[::5]
-    train = [task for task in tasks if task not in heldout]
     smoke = [task for task in tasks if task.id in SMOKE_TASKS]
+    # Every fifth of the other tasks is held out for evaluation, so the smoke tasks stay in training.
+    heldout = [task for task in tasks if task not in smoke][::5]
+    train = [task for task in tasks if task not in heldout]
 
     client = Client(project=args.project)
     for name, dataset_tasks in (
