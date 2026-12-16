@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import math
 import tempfile
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 from ac2.harness import (
     GradingStatus,
@@ -37,6 +39,21 @@ class HarborDataset(BaseModel):
     task_name: str
 
 
+class TestCounts(BaseModel):
+    """How many of the task's graded tests passed.
+
+    Fail-to-pass (F2P) tests fail before the fix and must pass after it.
+    Pass-to-pass (P2P) tests pass before the fix and must keep passing.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    fail_to_pass_passed: int
+    fail_to_pass_total: int
+    pass_to_pass_passed: int
+    pass_to_pass_total: int
+
+
 class RolloutOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -44,6 +61,7 @@ class RolloutOutput(BaseModel):
     trial_id: str | None = None
     trial_uri: str | None = None
     rewards: dict[str, float | int] | None = None
+    tests: TestCounts | None = None
     error: str | None = None
 
 
@@ -102,10 +120,21 @@ class SwebenchHarness(Harness):
         reward = _reward(output)
         if reward is None:
             raise InvalidHarnessRequestError("No Harbor reward")
+        reasoning = f"Harbor verifier reward={reward}"
+        if (tests := output.tests) is not None:
+            reasoning += (
+                f"; F2P {tests.fail_to_pass_passed}/{tests.fail_to_pass_total}"
+                f", P2P {tests.pass_to_pass_passed}/{tests.pass_to_pass_total}"
+            )
         return ScoreResponse(
             score=reward,
-            reasoning=f"Harbor verifier reward={reward}",
-            artifacts={"rewards": output.rewards, "trial_uri": output.trial_uri},
+            reasoning=reasoning,
+            # AC2 stores artifacts with the score; report.py reads the test counts back.
+            artifacts={
+                "rewards": output.rewards,
+                "tests": output.tests.model_dump() if output.tests else None,
+                "trial_uri": output.trial_uri,
+            },
         )
 
     async def _outputs(self, rollout_id: str) -> RolloutOutput:
@@ -156,9 +185,38 @@ def _output_from_result(result: JobResult) -> RolloutOutput:
         else None,
         error=exception.exception_message if exception is not None else None,
     )
+    if output.rewards is not None:
+        output.tests = _test_counts(trial.trial_uri)
     if not output.error and _reward(output) is None:
         output.error = "Harbor verifier did not produce a reward"
     return output
+
+
+def _test_counts(trial_uri: str) -> TestCounts | None:
+    """Count passing F2P and P2P tests from the SWE-bench verifier's report.
+
+    The verifier grades with the swebench package and saves its report to
+    /logs/verifier/report.json, which Harbor copies into the trial directory.
+    Returns None when the tests produced no parseable output.
+    """
+    report_path = Path(unquote(urlparse(trial_uri).path)) / "verifier" / "report.json"
+    try:
+        report = json.loads(report_path.read_text())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(report, dict) or len(report) != 1:
+        return None
+    status = next(iter(report.values())).get("tests_status")
+    if not status:
+        return None
+    f2p = status.get("FAIL_TO_PASS", {})
+    p2p = status.get("PASS_TO_PASS", {})
+    return TestCounts(
+        fail_to_pass_passed=len(f2p.get("success", [])),
+        fail_to_pass_total=len(f2p.get("success", [])) + len(f2p.get("failure", [])),
+        pass_to_pass_passed=len(p2p.get("success", [])),
+        pass_to_pass_total=len(p2p.get("success", [])) + len(p2p.get("failure", [])),
+    )
 
 
 async def _run_harbor(

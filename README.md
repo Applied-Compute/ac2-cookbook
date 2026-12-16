@@ -24,9 +24,10 @@ you in and gives `uv` access to the AC2 package index, which every example's
 You also need:
 
 - An OpenAI API key for the evals' model, stored as an AC2 secret.
-- A [Modal](https://modal.com) account for `swebench-opencode` and
-  `terminal-bench-harbor`, which run their sandboxes there. Their READMEs store
-  a Modal token ID and secret as AC2 secrets.
+- A [Modal](https://modal.com) account for `swebench-opencode`,
+  `swebench-mini-swe-agent` and `terminal-bench-harbor`, which run their
+  sandboxes there. Their READMEs store a Modal token ID and secret as AC2
+  secrets.
 - Harness Connector credentials, only to run `byoh-smoke-example` self-hosted.
   An organization admin creates them once with `ac2 harness credentials create`.
 
@@ -43,9 +44,10 @@ training. The benchmark READMEs end with How it works.
 | Directory | Benchmark | Shows |
 | --- | --- | --- |
 | [byoh-smoke-example](byoh-smoke-example/) | Three factual questions | The smallest harness: one model call per rollout |
-| [swebench-opencode](swebench-opencode/) | SWE-bench Verified | A coding agent (OpenCode) run through Harbor on Modal |
+| [swebench-opencode](swebench-opencode/) | SWE-bench Verified | A coding agent (OpenCode) run through Harbor on Modal, with F2P/P2P test metrics |
+| [swebench-mini-swe-agent](swebench-mini-swe-agent/) | SWE-bench Verified | A bash-only coding agent (mini-swe-agent) run through Harbor on Modal, with F2P/P2P test metrics |
 | [tau2bench](tau2bench/) | tau2-bench (airline, retail) | A customer-service agent |
-| [terminal-bench-harbor](terminal-bench-harbor/) | Terminal-Bench | A terminal agent run through Harbor on Modal |
+| [terminal-bench-harbor](terminal-bench-harbor/) | Terminal-Bench | A terminal agent run through Harbor on Modal, with per-test metrics |
 | [geo3k-vlm](geo3k-vlm/) | Geometry3K | Training a vision-language model |
 
 ## How AC2 runs a harness
@@ -62,6 +64,9 @@ training. The benchmark READMEs end with How it works.
   sends its model calls there; AC2 serves the model selected for the job (in
   training, the model being trained) and records the trace.
 - **Grading**: the harness scores each rollout and returns the score to AC2.
+  It can return extra per-rollout metrics in the score's `artifacts`; the
+  SWE-bench and Terminal-Bench examples record test pass counts there and read
+  them back with a `report` module.
 
 The [harness docs](https://docs.appliedcompute.com/platform/harnesses) describe
 the class and its methods. To run the same class on your own infrastructure

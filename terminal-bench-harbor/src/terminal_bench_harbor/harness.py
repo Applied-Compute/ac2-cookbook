@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import math
 import tempfile
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 from ac2.harness import (
     GradingStatus,
@@ -39,6 +41,20 @@ class HarborDataset(BaseModel):
     task_name: str
 
 
+class TestCounts(BaseModel):
+    """How many of the task's tests passed.
+
+    Terminal-Bench grades each task with one pytest file; the task is solved
+    only when every test passes. Unlike SWE-bench there is no fail-to-pass /
+    pass-to-pass split, so the counts cover all of the task's tests.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    tests_passed: int
+    tests_total: int
+
+
 class RolloutOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -46,6 +62,7 @@ class RolloutOutput(BaseModel):
     trial_id: str | None = None
     trial_uri: str | None = None
     rewards: dict[str, float | int] | None = None
+    tests: TestCounts | None = None
     error: str | None = None
 
 
@@ -109,10 +126,20 @@ class TerminalBenchHarness(Harness):
         reward = _reward(output)
         if reward is None:
             raise InvalidHarnessRequestError("No Harbor reward")
+        reasoning = f"Harbor verifier reward={reward}"
+        if output.tests is not None:
+            reasoning += (
+                f"; tests {output.tests.tests_passed}/{output.tests.tests_total}"
+            )
         return ScoreResponse(
             score=reward,
-            reasoning=f"Harbor verifier reward={reward}",
-            artifacts={"rewards": output.rewards, "trial_uri": output.trial_uri},
+            reasoning=reasoning,
+            # AC2 stores artifacts with the score; report.py reads the test counts back.
+            artifacts={
+                "rewards": output.rewards,
+                "tests": output.tests.model_dump() if output.tests else None,
+                "trial_uri": output.trial_uri,
+            },
         )
 
     async def _outputs(self, rollout_id: str) -> RolloutOutput:
@@ -163,9 +190,27 @@ def _output_from_result(result: JobResult) -> RolloutOutput:
         else None,
         error=exception.exception_message if exception is not None else None,
     )
+    if output.rewards is not None:
+        output.tests = _test_counts(trial.trial_uri)
     if not output.error and _reward(output) is None:
         output.error = "Harbor verifier did not produce a reward"
     return output
+
+
+def _test_counts(trial_uri: str) -> TestCounts | None:
+    """Count passing tests from the CTRF report the task's pytest run writes.
+
+    Terminal-Bench tests run pytest with --ctrf /logs/verifier/ctrf.json, which
+    Harbor copies into the trial directory. Returns None when there is no report.
+    """
+    report_path = Path(unquote(urlparse(trial_uri).path)) / "verifier" / "ctrf.json"
+    try:
+        summary = json.loads(report_path.read_text())["results"]["summary"]
+        return TestCounts(
+            tests_passed=int(summary["passed"]), tests_total=int(summary["tests"])
+        )
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
 
 
 async def _run_harbor(
