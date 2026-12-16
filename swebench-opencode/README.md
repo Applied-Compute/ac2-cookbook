@@ -79,7 +79,7 @@ from a Harbor Hub package, which Harbor downloads over HTTPS, rather than a
 git-backed registry dataset.
 
 `SwebenchHarness` in [`harness.py`](src/swebench_opencode/harness.py) is the
-whole AC2 integration. AC2 calls its six routes:
+whole AC2 integration. AC2 calls its seven routes:
 
 - `/submit` receives the task and a model URL and key scoped to the rollout. It
   starts a Harbor job for the one SWE-bench task named in the task's
@@ -95,6 +95,9 @@ whole AC2 integration. AC2 calls its six routes:
   half. Harbor has already run the tests by the time the rollout finishes, so
   grading completes at once and `/collect_score` returns the verifier reward. A
   trial with no usable reward fails grading.
+- `/stop` arrives once AC2 is done with the rollout, finished or not. It cancels
+  the Harbor job if it is still running, which terminates its Modal sandbox, and
+  drops the rollout from memory.
 
 Harbor's verifier grades with the `swebench` package, as the official SWE-bench
 harness does. The task's settings give OpenCode and the tests 50 minutes each.
@@ -105,8 +108,8 @@ sandbox environment. OpenCode's model calls therefore go to the model selected
 for the job, and AC2 records them even though the sandbox is outside the AC2
 job.
 
-The harness keeps its Harbor jobs and outputs in memory, in the job's one
-harness sandbox.
+The harness keeps each rollout's Harbor job and outputs in memory until `/stop`,
+in the job's one harness sandbox.
 
 `upload_dataset.py` gives each AC2 task the issue text as its input and the
 Harbor dataset, its ref, and the task name as `env_params`.

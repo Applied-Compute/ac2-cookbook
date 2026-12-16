@@ -41,6 +41,7 @@ All endpoints are `POST` with JSON bodies. Request and response models are in
 | `/submit` | `ac_api_url`, `ac_api_key`, `task.input`, optional `task.env_params` | `rollout_id` |
 | `/get_status` | `rollout_id` | `status`, optional `error_message`, `annotations`, `spans` |
 | `/collect_outputs` | `rollout_id` | Any JSON, up to 1 MiB |
+| `/stop` | `rollout_id` | Ignored |
 
 - `/submit` starts the work and returns at once. The server creates the
   `rollout_id`. AC2 sends an `Idempotency-Key` header; return the same ID when a
@@ -50,6 +51,10 @@ All endpoints are `POST` with JSON bodies. Request and response models are in
   the job and how AC2 records the trace.
 - `status` is one of `queued`, `running`, `completed`, `failed`, `cancelled`,
   `truncated`.
+- AC2 calls `/stop` once it is done with a rollout: after collecting its outputs
+  and score, or when it fails, times out, or is abandoned. Abort the rollout if
+  it is running and free everything kept for it. It may be called twice. It
+  needs `ac2` 0.5.23 or later.
 
 ### Grading in the harness
 

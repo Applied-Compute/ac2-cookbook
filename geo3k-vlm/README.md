@@ -61,7 +61,7 @@ AC2 sends each task to `/submit` with a model URL and key. The harness sends
 the question and image to that endpoint with `policy` as the model name; AC2
 serves the model selected for the job and records the trace. AC2 then asks the
 harness to grade through `/submit_grading`, `/get_grading_status` and
-`/collect_score`.
+`/collect_score`, and calls `/stop` so the harness can drop the rollout.
 
 If the model call fails, the harness reports the rollout as failed with no
 output and no score, so an outage is not counted as a wrong answer.
