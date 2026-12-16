@@ -66,38 +66,14 @@ agent two hours or more. AC2 waits two hours for a rollout and then records it
 as an error. The harness contract has no cancel call, so the Harbor trial and
 its Modal sandbox keep running until Harbor's own timeout.
 
-## Report test metrics
+## Test metrics
 
-Each Terminal-Bench task is graded by one pytest file, and the task counts as
-solved only when every test in it passes. The harness also records how many of
-the tests passed, so you can see partial progress, not just the solve rate:
-
-```bash
-uv run python -m terminal_bench_harbor.report <eval-id>
-```
-
-The output looks like this, here for a small eval:
-
-```text
-| Metric | eval_... |
-|---|---|
-| Solved | 33.3 ± 33.3 (n=3) |
-| All tests passed | 33.3 ± 33.3 (n=3) |
-| Avg tests passed | 72.2 ± 14.7 (n=3) |
-```
-
-Each value is a percent of tasks: the script averages each task's rollouts
-first, then reports the mean over tasks with ± one standard error. Pass two run
-IDs, for example two agents or a base model and a trained checkpoint, to add a
-paired change column computed on the tasks both runs scored. It also accepts a
-training run ID.
-
-Terminal-Bench has no fail-to-pass and pass-to-pass split: every test checks
-the finished task. For the F2P and P2P version of these metrics, see
-[swebench-opencode](../swebench-opencode/) or
-[swebench-mini-swe-agent](../swebench-mini-swe-agent/). A rollout whose tests
-wrote no report has no test counts, so it counts toward Solved but not the test
-metrics. Errored rollouts have no score and are left out of every row.
+Besides the reward, each score's `artifacts` hold `tests`: how many of the
+task's pytest tests passed, out of the total, read from the `verifier/ctrf.json`
+the tests write. It is `null` when there is no report. Terminal-Bench has no
+fail-to-pass / pass-to-pass split; see
+[swebench-opencode](../swebench-opencode/) for that. Read them back with
+`client.analytics.scores(run_ids=["<eval-id>"]).select("datapoint_id", "score", "artifacts")`.
 
 ## Run training
 
@@ -144,13 +120,6 @@ is the whole AC2 integration. AC2 calls its six routes:
   half. Harbor has already run the tests by the time the rollout finishes, so
   grading completes at once and `/collect_score` returns the verifier reward. A
   trial with no usable reward fails grading.
-
-The task's tests run pytest with `--ctrf /logs/verifier/ctrf.json`, which Harbor
-copies into the trial directory. `_test_counts` reads the summary from that
-file, and `/collect_score` returns the passed and total test counts in the
-score's `artifacts` next to the rewards. AC2 stores artifacts with each score,
-and [`report.py`](src/terminal_bench_harbor/report.py) reads them back with
-`client.analytics.scores(...)`.
 
 `_run_harbor` builds the Harbor agent for `--agent` and points it at the URL
 and key from `/submit`. The agent's model calls therefore go to the model
