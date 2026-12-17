@@ -24,7 +24,7 @@ class SmokeHarness(Harness):
 
     def __init__(self) -> None:
         self._rollouts: dict[str, asyncio.Task[str]] = {}
-        self._scores: dict[str, ScoreResponse] = {}
+        self._scores: dict[str, ScoreResponse | None] = {}
 
     async def submit(self, request: SubmitRequest) -> SubmitResponse:
         rollout_id = f"rollout_{uuid.uuid4().hex}"
@@ -49,25 +49,41 @@ class SmokeHarness(Harness):
         rollout = self._rollout(request.rollout_id)
         if rollout.exception() is not None:
             return
-        expected_answer = str((request.task.grader_params or {})["expected_answer"])
+        expected_answer = (request.task.grader_params or {}).get("expected_answer")
+        if not isinstance(expected_answer, str) or not expected_answer.strip():
+            # Invalid grading input replaces any previous score for this rollout.
+            self._scores[request.rollout_id] = None
+            return
         matched = expected_answer.casefold() in rollout.result().casefold()
         self._scores[request.rollout_id] = ScoreResponse(
             score=1 if matched else 0,
-            reasoning=f"Expected the answer to contain {expected_answer!r}.",
+            reasoning="Expected answer found." if matched else "Expected answer missing.",
         )
 
     async def get_grading_status(self, rollout_id: str) -> GradingStatusResponse:
         if rollout_id in self._scores:
-            return GradingStatusResponse(status=GradingStatus.completed)
+            score = self._scores[rollout_id]
+            if score is None:
+                return GradingStatusResponse(
+                    status=GradingStatus.failed,
+                    error_message="expected_answer must be a non-empty string",
+                    annotations={"failure_stage": "grader_params"},
+                )
+            return GradingStatusResponse(status=GradingStatus.completed, annotations={"matched": score.score == 1})
         rollout = self._rollout(rollout_id)
         if not rollout.done() or rollout.exception() is None:
             raise UnknownRolloutError(f"Rollout {rollout_id} is not graded")
-        return GradingStatusResponse(status=GradingStatus.failed, error_message=_error_message(rollout))
+        return GradingStatusResponse(
+            status=GradingStatus.failed,
+            error_message=_error_message(rollout),
+            annotations={"failure_stage": "rollout"},
+        )
 
     async def collect_score(self, rollout_id: str) -> ScoreResponse:
-        if rollout_id not in self._scores:
+        score = self._scores.get(rollout_id)
+        if score is None:
             raise UnknownRolloutError(f"Rollout {rollout_id} has no score")
-        return self._scores[rollout_id]
+        return score
 
     def _rollout(self, rollout_id: str) -> asyncio.Task[str]:
         if rollout_id not in self._rollouts:
