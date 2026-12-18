@@ -54,7 +54,7 @@ All endpoints are `POST` with JSON bodies. Request and response models are in
 - AC2 calls `/stop` once it is done with a rollout: after collecting its outputs
   and score, or when it fails, times out, or is abandoned. Abort the rollout if
   it is running and free everything kept for it. It may be called twice. It
-  needs `ac2` 0.5.23 or later.
+  needs `ac2` 0.5.24 or later.
 
 ### Grading in the harness
 
