@@ -36,13 +36,14 @@ benchmark.
 
 ## Examples
 
-Apart from the smoke example, each one uses a public benchmark. Every benchmark
+The smoke and browser examples use synthetic tasks. The others use public benchmarks. Every benchmark
 README follows the same steps: set up the project, run the eval, then run
 training. The benchmark READMEs end with How it works.
 
 | Directory | Benchmark | Shows |
 | --- | --- | --- |
 | [byoh-smoke-example](byoh-smoke-example/) | Three factual questions | The smallest harness: one model call per rollout |
+| [browser-harness](browser-harness/) | Theater reservation | Playwright browser actions and grading against private state |
 | [swebench-opencode](swebench-opencode/) | SWE-bench Verified | A coding agent (OpenCode) run through Harbor on Modal |
 | [tau2bench](tau2bench/) | tau2-bench (airline, retail) | A customer-service agent |
 | [terminal-bench-harbor](terminal-bench-harbor/) | Terminal-Bench | A terminal agent run through Harbor on Modal |
