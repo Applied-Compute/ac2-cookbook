@@ -63,8 +63,7 @@ agent 15 minutes. Pass `--model` for another model, and
 Pass `--dataset terminal-bench` or `--dataset terminal-bench-2-1` to run all 89
 tasks. Terminal-Bench sets each task's agent timeout, and some tasks allow the
 agent two hours or more. AC2 waits two hours for a rollout and then records it
-as an error. The harness contract has no cancel call, so the Harbor trial and
-its Modal sandbox keep running until Harbor's own timeout.
+as an error and stops the Harbor trial and its Modal sandbox.
 
 ## Test metrics
 
@@ -104,7 +103,7 @@ Everything the harness imports must be in the project's `dependencies`.
 
 `TerminalBenchHarness` in
 [`src/terminal_bench_harbor/harness.py`](src/terminal_bench_harbor/harness.py)
-is the whole AC2 integration. AC2 calls its six routes:
+is the whole AC2 integration. AC2 calls its seven routes:
 
 - `/submit` receives the task and a model URL and key scoped to the rollout. It
   starts a Harbor job for the one Terminal-Bench task named in the task's
@@ -120,6 +119,9 @@ is the whole AC2 integration. AC2 calls its six routes:
   half. Harbor has already run the tests by the time the rollout finishes, so
   grading completes at once and `/collect_score` returns the verifier reward. A
   trial with no usable reward fails grading.
+- `/stop` arrives once AC2 is done with the rollout, finished or not. It cancels
+  the Harbor job if it is still running, which terminates its Modal sandbox, and
+  drops the rollout from memory.
 
 `_run_harbor` builds the Harbor agent for `--agent` and points it at the URL
 and key from `/submit`. The agent's model calls therefore go to the model
@@ -131,8 +133,8 @@ the AC2 job.
 - `mini-swe-agent` reads the URL and key from `OPENAI_BASE_URL` and
   `OPENAI_API_KEY` in the sandbox environment.
 
-The harness keeps its Harbor jobs and outputs in memory, in the job's one
-harness sandbox.
+The harness keeps each rollout's Harbor job and outputs in memory until `/stop`,
+in the job's one harness sandbox.
 
 To put your own execution system behind the same routes, replace `_run_harbor`
 with the call that submits work to your scheduler, `HarborDataset` with the

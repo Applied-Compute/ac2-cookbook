@@ -97,6 +97,11 @@ class Geo3kHarness(Harness):
             raise UnknownRolloutError(f"Rollout {rollout_id} has no score")
         return self._scores[rollout_id]
 
+    async def stop(self, rollout_id: str) -> None:
+        if (rollout := self._rollouts.pop(rollout_id, None)) is not None:
+            rollout.cancel()
+        self._scores.pop(rollout_id, None)
+
     def _rollout(self, rollout_id: str) -> asyncio.Task[RolloutOutput]:
         if rollout_id not in self._rollouts:
             raise UnknownRolloutError(f"Unknown rollout {rollout_id}")

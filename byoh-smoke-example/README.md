@@ -86,6 +86,14 @@ harness and prints the training run ID. Check the run with
 no OpenAI key. `global_sampling_concurrency` in `train.py` caps how many
 rollouts reach your harness at once. Pass `--steps` for more steps.
 
+## Inspect grading annotations
+
+[The harness](src/byoh_smoke_example/harness.py) returns [annotations](https://docs.appliedcompute.com/platform/custom-harnesses/self-hosted#annotations-and-spans)
+in the final grading status. Follow a score’s grader trace link to see
+`harness.matched`. A wrong answer sets it to `false` and scores zero.
+If grading fails, `harness.failure_stage` identifies an invalid answer key
+(`grader_params`) or a failed model call (`rollout`). Neither produces a score.
+
 ## Run it on AC2 instead
 
 AC2 can host the same `SmokeHarness`, so you need neither the Harness API nor

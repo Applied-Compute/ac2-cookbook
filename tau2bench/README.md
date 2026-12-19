@@ -76,8 +76,8 @@ This is a multi-turn harness that also grades:
   task's expected actions and checks the required information was
   communicated.
 
-[`Tau2Harness`](src/tau2bench/harness.py) keeps rollouts in memory and serves
-six routes:
+[`Tau2Harness`](src/tau2bench/harness.py) keeps each rollout in memory until `/stop`
+and serves seven routes:
 
 | Route | What it does |
 | --- | --- |
@@ -87,6 +87,7 @@ six routes:
 | `/submit_grading` | Receives the task's `grader_params` and starts grading the finished conversation. Grading a failed conversation fails, so a model or network outage is not scored. |
 | `/get_grading_status` | Reports whether grading is running, completed, or failed. |
 | `/collect_score` | Returns the score, the reasoning, and the per-component breakdown. |
+| `/stop` | Ends the conversation and its grading if they are still running, and drops the rollout from memory. |
 
 | File | Responsibility |
 | --- | --- |

@@ -121,6 +121,11 @@ class TerminalBenchHarness(Harness):
             },
         )
 
+    async def stop(self, rollout_id: str) -> None:
+        if (rollout := self._rollouts.pop(rollout_id, None)) is not None:
+            # Harbor terminates the trial's Modal sandbox when its job is cancelled.
+            rollout.execution.cancel()
+
     async def _outputs(self, rollout_id: str) -> RolloutOutput:
         rollout = self._rollout(rollout_id)
         if rollout.output is not None:
