@@ -65,6 +65,15 @@ tasks. Terminal-Bench sets each task's agent timeout, and some tasks allow the
 agent two hours or more. AC2 waits two hours for a rollout and then records it
 as an error and stops the Harbor trial and its Modal sandbox.
 
+## Test metrics
+
+Besides the reward, each score's `artifacts` hold `tests`: how many of the
+task's pytest tests passed, out of the total, read from the `verifier/ctrf.json`
+the tests write. It is `null` when there is no report. Terminal-Bench has no
+fail-to-pass / pass-to-pass split; see
+[swebench-opencode](../swebench-opencode/) for that. Read them back with
+`client.analytics.scores(run_ids=["<eval-id>"]).select("datapoint_id", "score", "artifacts")`.
+
 ## Run training
 
 Terminal-Bench task files carry a canary string asking that benchmark data never

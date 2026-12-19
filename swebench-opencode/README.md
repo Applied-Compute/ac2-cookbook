@@ -54,6 +54,27 @@ It runs the two tasks through the harness, one at a time, and prints the eval
 ID. Check the result with `ac2 eval get <eval-id>`. The first rollout of a task
 is slower because Modal builds an image from the task's public SWE-bench image.
 
+## Test metrics
+
+Besides the reward, each score's `artifacts` hold `tests`: how many
+fail-to-pass (F2P) tests, which the fix must make pass, and pass-to-pass (P2P)
+tests, which must keep passing, passed and failed. They come from the
+`verifier/report.json` that Harbor's SWE-bench verifier writes, and are `null`
+when the tests produced no report. Read them back with AC2 analytics:
+
+```python
+from ac2.sdk import Client
+
+client = Client(project="swebench-opencode")
+for row in (
+    client.analytics.scores(run_ids=["<eval-id>"])
+    .filter(parent_score_id="")
+    .select("datapoint_id", "score", "artifacts")
+    .iter_rows()
+):
+    print(row["datapoint_id"], row["score"], row["artifacts"])
+```
+
 ## Run training
 
 ```bash

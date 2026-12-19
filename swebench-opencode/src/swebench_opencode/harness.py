@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import math
 import tempfile
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlparse
 
 from ac2.harness import (
     GradingStatus,
@@ -105,7 +107,11 @@ class SwebenchHarness(Harness):
         return ScoreResponse(
             score=reward,
             reasoning=f"Harbor verifier reward={reward}",
-            artifacts={"rewards": output.rewards, "trial_uri": output.trial_uri},
+            artifacts={
+                "rewards": output.rewards,
+                "tests": _test_counts(output.trial_uri),
+                "trial_uri": output.trial_uri,
+            },
         )
 
     async def stop(self, rollout_id: str) -> None:
@@ -138,6 +144,25 @@ def _reward(output: RolloutOutput) -> float | None:
     if reward is None or not math.isfinite(reward):
         return None
     return reward
+
+
+def _test_counts(trial_uri: str | None) -> dict[str, int] | None:
+    """Count passing and failing F2P and P2P tests in the verifier's SWE-bench report."""
+    if trial_uri is None:
+        return None
+    report_path = Path(urlparse(trial_uri).path) / "verifier" / "report.json"
+    try:
+        (report,) = json.loads(report_path.read_text()).values()
+        f2p = report["tests_status"]["FAIL_TO_PASS"]
+        p2p = report["tests_status"]["PASS_TO_PASS"]
+    except (OSError, ValueError, KeyError):
+        return None
+    return {
+        "f2p_passed": len(f2p["success"]),
+        "f2p_failed": len(f2p["failure"]),
+        "p2p_passed": len(p2p["success"]),
+        "p2p_failed": len(p2p["failure"]),
+    }
 
 
 def _output_from_result(result: JobResult) -> RolloutOutput:
