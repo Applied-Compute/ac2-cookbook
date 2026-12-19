@@ -41,11 +41,6 @@ class Certificate(PaymentMethodBase):
     amount: int
 
 
-class FlightInfo(BaseModel):
-    flight_number: str
-    date: str
-
-
 class Passenger(BaseModel):
     first_name: str
     last_name: str
@@ -87,16 +82,6 @@ class User(BaseModel):
     payment_methods: dict[str, Any]
     saved_passengers: list[Passenger] = []
     reservations: list[str] = []
-
-
-class FlightDateStatusAvailable(BaseModel):
-    status: Literal["available"] = "available"
-    available_seats: dict[str, int]
-    prices: dict[str, int]
-
-
-class FlightDateStatusCancelled(BaseModel):
-    status: Literal["cancelled"] = "cancelled"
 
 
 class Flight(BaseModel):
