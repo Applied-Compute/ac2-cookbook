@@ -24,9 +24,9 @@ you in and gives `uv` access to the AC2 package index, which every example's
 You also need:
 
 - An OpenAI API key for the evals' model, stored as an AC2 secret.
-- A [Modal](https://modal.com) account for `swebench-opencode` and
-  `terminal-bench-harbor`, which run their sandboxes there. Their READMEs store
-  a Modal token ID and secret as AC2 secrets.
+- A [Modal](https://modal.com) account for `swebench-opencode`,
+  `swebench-multimodal`, and `terminal-bench-harbor`, which run their sandboxes
+  there. Their READMEs store a Modal token ID and secret as AC2 secrets.
 - Harness Connector credentials, only to run `byoh-smoke-example` self-hosted.
   An organization admin creates them once with `ac2 harness credentials create`.
 
@@ -44,6 +44,7 @@ training. The benchmark READMEs end with How it works.
 | --- | --- | --- |
 | [byoh-smoke-example](byoh-smoke-example/) | Three factual questions | The smallest harness: one model call per rollout |
 | [swebench-opencode](swebench-opencode/) | SWE-bench Verified | A coding agent (OpenCode) run through Harbor on Modal |
+| [swebench-multimodal](swebench-multimodal/) | SWE-bench Multimodal | The same agent on a vision-language model, with issue screenshots |
 | [tau2bench](tau2bench/) | tau2-bench (airline, retail) | A customer-service agent |
 | [terminal-bench-harbor](terminal-bench-harbor/) | Terminal-Bench | A terminal agent run through Harbor on Modal |
 | [geo3k-vlm](geo3k-vlm/) | Geometry3K | Training a vision-language model |
