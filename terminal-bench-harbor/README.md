@@ -109,20 +109,20 @@ is the whole AC2 integration. AC2 calls its seven routes:
   `env_params`, creates a rollout ID, and returns it. `Idempotency-Key` makes a
   retried request return the same ID.
 - `/get_status` reports `running` until the Harbor job finishes, then
-  `completed`, or `failed` with Harbor's error message.
-- `/collect_outputs` returns Harbor's job and trial IDs and the verifier
-  rewards, or `null` for a trial with no usable reward. Harbor runs the tests
-  even when the trial reports an error; the harness discards that reward unless
-  the error is the agent timeout.
+  `completed`, or `failed` with the error. A rollout fails when the agent
+  errors, unless the error is the agent timeout, or when the verifier writes no
+  usable reward.
+- `/collect_outputs` returns the trial's URI, verifier reward and test counts,
+  or `null` for a failed rollout.
 - `/submit_grading`, `/get_grading_status`, and `/collect_score` are the grading
   half. Harbor has already run the tests by the time the rollout finishes, so
-  grading completes at once and `/collect_score` returns the verifier reward. A
-  trial with no usable reward fails grading.
+  grading completes at once and `/collect_score` returns the verifier reward
+  with the test counts in its `artifacts`. A failed rollout fails grading.
 - `/stop` arrives once AC2 is done with the rollout, finished or not. It cancels
   the Harbor job if it is still running, which terminates its sandbox, and
   drops the rollout from memory.
 
-`_run_harbor` builds the Harbor agent for `--agent` and points it at the URL
+`_agent_config` builds the Harbor agent for `--agent` and points it at the URL
 and key from `/submit`. The agent's model calls therefore go to the model
 selected for the job, and AC2 records them even though the agent runs outside
 the AC2 job.
@@ -132,10 +132,10 @@ the AC2 job.
 - `mini-swe-agent` reads the URL and key from `OPENAI_BASE_URL` and
   `OPENAI_API_KEY` in the sandbox environment.
 
-The harness keeps each rollout's Harbor job and outputs in memory until `/stop`,
+The harness keeps each rollout as an `asyncio` task in memory until `/stop`,
 in the job's one harness sandbox.
 
-To put your own execution system behind the same routes, replace `_run_harbor`
+To put your own execution system behind the same routes, replace `run_rollout`
 with the call that submits work to your scheduler, `HarborDataset` with the
 task settings your harness needs, and `RolloutOutput` with what you want
 recorded.

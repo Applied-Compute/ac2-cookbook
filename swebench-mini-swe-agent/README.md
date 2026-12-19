@@ -16,7 +16,7 @@ wrong answer.
 
 Use it as the starting point for a coding agent that needs a sandbox per
 rollout: in [`harness.py`](src/swebench_mini_swe_agent/harness.py), replace Harbor's
-`mini-swe-agent` agent in `_run_harbor` with your agent, or the Harbor dataset with
+`mini-swe-agent` agent in `run_rollout` with your agent, or the Harbor dataset with
 your own tasks.
 
 You need the AC2 CLI and:
@@ -103,15 +103,15 @@ whole AC2 integration. AC2 calls its seven routes:
   `env_params`, creates a rollout ID, and returns it. `Idempotency-Key` makes a
   retried request return the same ID.
 - `/get_status` reports `running` until the Harbor job finishes, then
-  `completed`, or `failed` with Harbor's error message.
-- `/collect_outputs` returns Harbor's job and trial IDs and the verifier
-  rewards, or `null` for a trial with no usable reward. Harbor runs the tests
-  even when the trial reports an error; the harness discards that reward unless
-  the error is the agent timeout.
+  `completed`, or `failed` with the error. A rollout fails when the agent
+  errors, unless the error is the agent timeout, or when the verifier writes no
+  usable reward.
+- `/collect_outputs` returns the trial's URI, verifier reward and test counts,
+  or `null` for a failed rollout.
 - `/submit_grading`, `/get_grading_status`, and `/collect_score` are the grading
   half. Harbor has already run the tests by the time the rollout finishes, so
-  grading completes at once and `/collect_score` returns the verifier reward. A
-  trial with no usable reward fails grading.
+  grading completes at once and `/collect_score` returns the verifier reward
+  with the test counts in its `artifacts`. A failed rollout fails grading.
 - `/stop` arrives once AC2 is done with the rollout, finished or not. It cancels
   the Harbor job if it is still running, which terminates its sandbox, and
   drops the rollout from memory.
@@ -119,12 +119,12 @@ whole AC2 integration. AC2 calls its seven routes:
 Harbor's verifier grades with the `swebench` package, as the official SWE-bench
 harness does. The task's settings give mini-swe-agent and the tests 50 minutes each.
 
-`_run_harbor` configures Harbor's `mini-swe-agent` agent (version 2.4.6) with
+`run_rollout` configures Harbor's `mini-swe-agent` agent (version 2.4.6) with
 the model name `openai/model` and the URL and key from `/submit` in
 `OPENAI_BASE_URL` and `OPENAI_API_KEY`, so its model calls go to the model
 selected for the job.
 
-The harness keeps each rollout's Harbor job and outputs in memory until `/stop`,
+The harness keeps each rollout as an `asyncio` task in memory until `/stop`,
 in the job's one harness sandbox.
 
 `upload_dataset.py` gives each AC2 task the issue text as its input and the
