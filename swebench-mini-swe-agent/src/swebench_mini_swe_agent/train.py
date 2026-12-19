@@ -29,8 +29,6 @@ def main() -> None:
         RunConfig(
             model=args.model,
             name="swebench-mini-swe-agent-smoke",
-            # Harbor creates each task's sandbox on Modal.
-            secrets=["MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET"],
             experiment_cfg=ExperimentConfig(
                 step=StepConfig(
                     num_train_steps=args.steps,

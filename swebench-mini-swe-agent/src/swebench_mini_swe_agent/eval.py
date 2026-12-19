@@ -26,8 +26,6 @@ def main() -> None:
             custom_harness=CustomHarnessConfig(
                 model=ModelConfiguration(model=args.model),
             ),
-            # Harbor creates each task's sandbox on Modal.
-            secrets=["MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET"],
         )
     )
     print(run.eval_id)

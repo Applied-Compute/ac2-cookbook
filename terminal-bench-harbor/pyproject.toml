@@ -5,11 +5,11 @@ build-backend = "hatchling.build"
 [project]
 name = "terminal-bench-harbor"
 version = "0.1.0"
-description = "AC2-hosted coding harness using Harbor, OpenCode, and Modal."
+description = "AC2-hosted coding harness using Harbor and AC2 sandboxes."
 requires-python = ">=3.12"
 dependencies = [
-    "ac2>=0.5.25",
-    "harbor[modal]==0.20.0",
+    "ac2>=0.5.30",
+    "harbor==0.20.0",
     "pydantic>=2.0.0",
 ]
 

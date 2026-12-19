@@ -22,8 +22,8 @@ from ac2.harness import (
     SubmitResponse,
     UnknownRolloutError,
 )
+from ac2.runtime.harbor.sandbox import AC2_SANDBOX_ENVIRONMENT
 from harbor.job import Job
-from harbor.models.environment_type import EnvironmentType
 from harbor.models.job.config import DatasetConfig, JobConfig
 from harbor.models.job.result import JobResult
 from harbor.models.trial.config import AgentConfig, EnvironmentConfig
@@ -46,6 +46,7 @@ class RolloutOutput(BaseModel):
     trial_id: str | None = None
     trial_uri: str | None = None
     rewards: dict[str, float | int] | None = None
+    tests: dict[str, int] | None = None
     error: str | None = None
 
 
@@ -109,10 +110,15 @@ class SwebenchHarness(Harness):
             reasoning=f"Harbor verifier reward={reward}",
             artifacts={
                 "rewards": output.rewards,
-                "tests": _test_counts(output.trial_uri),
+                "tests": output.tests,
                 "trial_uri": output.trial_uri,
             },
         )
+
+    async def stop(self, rollout_id: str) -> None:
+        if (rollout := self._rollouts.pop(rollout_id, None)) is not None:
+            # Harbor terminates the trial's sandbox when its job is cancelled.
+            rollout.execution.cancel()
 
     async def _outputs(self, rollout_id: str) -> RolloutOutput:
         rollout = self._rollout(rollout_id)
@@ -141,13 +147,12 @@ def _reward(output: RolloutOutput) -> float | None:
     return reward
 
 
-def _test_counts(trial_uri: str | None) -> dict[str, int] | None:
+def _test_counts(trial_dir: Path) -> dict[str, int] | None:
     """Count passing and failing F2P and P2P tests in the verifier's SWE-bench report."""
-    if trial_uri is None:
-        return None
-    report_path = Path(urlparse(trial_uri).path) / "verifier" / "report.json"
     try:
-        (report,) = json.loads(report_path.read_text()).values()
+        (report,) = json.loads(
+            (trial_dir / "verifier" / "report.json").read_text()
+        ).values()
         f2p = report["tests_status"]["FAIL_TO_PASS"]
         p2p = report["tests_status"]["PASS_TO_PASS"]
     except (OSError, ValueError, KeyError):
@@ -179,6 +184,7 @@ def _output_from_result(result: JobResult) -> RolloutOutput:
         rewards=trial.verifier_result.rewards
         if trial.verifier_result is not None and not agent_failed
         else None,
+        tests=_test_counts(Path(urlparse(trial.trial_uri).path)),
         error=exception.exception_message if exception is not None else None,
     )
     if not output.error and _reward(output) is None:
@@ -207,7 +213,7 @@ async def _run_harbor(
                     },
                 )
             ],
-            environment=EnvironmentConfig(type=EnvironmentType.MODAL),
+            environment=EnvironmentConfig(import_path=AC2_SANDBOX_ENVIRONMENT),
             datasets=[
                 DatasetConfig(
                     name=dataset.name,

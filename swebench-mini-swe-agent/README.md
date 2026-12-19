@@ -4,7 +4,7 @@ A [harness](https://docs.appliedcompute.com/platform/harnesses) that runs the
 [mini-swe-agent](https://github.com/SWE-agent/mini-swe-agent), a bash-only agent, on
 [SWE-bench Verified](https://www.swebench.com/) tasks. For each task the harness
 starts a [Harbor](https://github.com/harbor-framework/harbor) job; Harbor runs
-mini-swe-agent in a Modal sandbox built from the task's SWE-bench image and then runs
+mini-swe-agent in an AC2 sandbox built from the task's SWE-bench image and then runs
 the task's tests. AC2 hosts the harness, serves the model mini-swe-agent calls, and
 records the trace.
 
@@ -21,8 +21,6 @@ your own tasks.
 
 You need the AC2 CLI and:
 
-- A [Modal](https://modal.com) account. The sandboxes run there and Modal bills
-  you for them. Create a token ID and secret in your Modal workspace settings.
 - An OpenAI API key for the eval's model, `gpt-6-luna`. Training calls the
   model being trained and needs no key.
 
@@ -34,8 +32,6 @@ Install AC2 first ([docs](https://docs.appliedcompute.com)): have an agent follo
 ac2 project init
 uv sync
 uv run python upload_dataset.py
-ac2 secrets put --key MODAL_TOKEN_ID --value <modal-token-id>
-ac2 secrets put --key MODAL_TOKEN_SECRET --value <modal-token-secret>
 ac2 secrets put --key OPENAI_API_KEY --value <openai-api-key>
 ```
 
@@ -52,7 +48,7 @@ uv run python -m swebench_mini_swe_agent.eval
 
 It runs the two tasks through the harness, one at a time, and prints the eval
 ID. Check the result with `ac2 eval get <eval-id>`. The first rollout of a task
-is slower because Modal builds an image from the task's public SWE-bench image.
+is slower because AC2 builds an image from the task's public SWE-bench image.
 
 ## Test metrics
 
@@ -93,14 +89,14 @@ its own sandbox.
 Each job pushes your project and passes it `SwebenchHarness`. AC2 installs the
 project in a sandbox and serves the harness there; one sandbox, with 4 CPUs and
 16 GiB, serves every rollout of the job, while mini-swe-agent and the tests run in
-each task's Modal sandbox. The jobs select the two Modal secrets, so only the
-harness sandbox sees them. Everything the harness imports must be in the
+each task's own AC2 sandbox, which Harbor creates through ac2's
+`AC2SandboxEnvironment`, so no sandbox provider account is needed. Everything the harness imports must be in the
 project's `dependencies`. The harness sandbox has no `git`, so the tasks come
 from a Harbor Hub package, which Harbor downloads over HTTPS, rather than a
 git-backed registry dataset.
 
 `SwebenchHarness` in [`harness.py`](src/swebench_mini_swe_agent/harness.py) is the
-whole AC2 integration. AC2 calls its six routes:
+whole AC2 integration. AC2 calls its seven routes:
 
 - `/submit` receives the task and a model URL and key scoped to the rollout. It
   starts a Harbor job for the one SWE-bench task named in the task's
@@ -116,6 +112,9 @@ whole AC2 integration. AC2 calls its six routes:
   half. Harbor has already run the tests by the time the rollout finishes, so
   grading completes at once and `/collect_score` returns the verifier reward. A
   trial with no usable reward fails grading.
+- `/stop` arrives once AC2 is done with the rollout, finished or not. It cancels
+  the Harbor job if it is still running, which terminates its sandbox, and
+  drops the rollout from memory.
 
 Harbor's verifier grades with the `swebench` package, as the official SWE-bench
 harness does. The task's settings give mini-swe-agent and the tests 50 minutes each.
@@ -125,8 +124,8 @@ the model name `openai/model` and the URL and key from `/submit` in
 `OPENAI_BASE_URL` and `OPENAI_API_KEY`, so its model calls go to the model
 selected for the job.
 
-The harness keeps its Harbor jobs and outputs in memory, in the job's one
-harness sandbox.
+The harness keeps each rollout's Harbor job and outputs in memory until `/stop`,
+in the job's one harness sandbox.
 
 `upload_dataset.py` gives each AC2 task the issue text as its input and the
 Harbor dataset, its ref, and the task name as `env_params`.

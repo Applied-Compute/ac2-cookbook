@@ -25,7 +25,6 @@ def main() -> None:
             custom_harness=CustomHarnessConfig(
                 model=ModelConfiguration(model=args.model),
             ),
-            secrets=["MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET"],
         )
     )
     print(run.eval_id)

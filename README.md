@@ -24,9 +24,6 @@ you in and gives `uv` access to the AC2 package index, which every example's
 You also need:
 
 - An OpenAI API key for the evals' model, stored as an AC2 secret.
-- A [Modal](https://modal.com) account for `swebench-opencode`,
-  `swebench-mini-swe-agent` and `terminal-bench-harbor`, which run their sandboxes there. Their READMEs store
-  a Modal token ID and secret as AC2 secrets.
 - Harness Connector credentials, only to run `byoh-smoke-example` self-hosted.
   An organization admin creates them once with `ac2 harness credentials create`.
 
@@ -43,10 +40,10 @@ training. The benchmark READMEs end with How it works.
 | Directory | Benchmark | Shows |
 | --- | --- | --- |
 | [byoh-smoke-example](byoh-smoke-example/) | Three factual questions | The smallest harness: one model call per rollout |
-| [swebench-opencode](swebench-opencode/) | SWE-bench Verified | A coding agent (OpenCode) run through Harbor on Modal |
+| [swebench-opencode](swebench-opencode/) | SWE-bench Verified | A coding agent (OpenCode) run through Harbor in AC2 sandboxes |
 | [swebench-mini-swe-agent](swebench-mini-swe-agent/) | SWE-bench Verified | The same, with mini-swe-agent |
 | [tau2bench](tau2bench/) | tau2-bench (airline, retail) | A customer-service agent |
-| [terminal-bench-harbor](terminal-bench-harbor/) | Terminal-Bench | A terminal agent run through Harbor on Modal |
+| [terminal-bench-harbor](terminal-bench-harbor/) | Terminal-Bench | A terminal agent run through Harbor in AC2 sandboxes |
 | [geo3k-vlm](geo3k-vlm/) | Geometry3K | Training a vision-language model |
 
 ## How AC2 runs a harness
@@ -57,7 +54,7 @@ training. The benchmark READMEs end with How it works.
 - **Hosting**: the eval or training config takes an instance of the class. The
   job pushes your project, and AC2 installs it in a sandbox and serves the
   harness there for the job, so everything the harness imports must be in the
-  project's `dependencies`. Secrets the harness needs, such as the Modal token,
+  project's `dependencies`. Secrets the harness needs, such as an API key,
   are selected on the job with `secrets=[...]`.
 - **Model endpoint**: each rollout request carries a URL and key. Your agent
   sends its model calls there; AC2 serves the model selected for the job (in
