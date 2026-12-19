@@ -46,8 +46,8 @@ Follow the [self-hosted smoke example](../byoh-smoke-example/README.md) for the 
 and eval setup. Use your own project and dataset names. In its dataset upload script,
 import `ticket_task` from `browser_harness.example` and pass `tasks=[ticket_task()]` to
 `client.datasets.add_tasks`. Use that dataset for your eval. The model must support
-Chat Completions function calls. AC2 supplies the model relay URL and credential per
-rollout. A live eval can incur charges.
+Chat Completions function calls. The agent uses AC2’s `CompletionClient` with the relay URL and credential supplied for
+each rollout. Browser results use `FunctionCallOutput` with the matching call ID. A live eval can incur charges.
 
 Keep this demo in a single process so grading can read the same in-memory state.
 For an AC2-hosted job, provision the browser binary and system libraries in the runtime.
