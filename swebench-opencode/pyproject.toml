@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "AC2-hosted harness running OpenCode on SWE-bench Verified through Harbor."
 requires-python = ">=3.12"
 dependencies = [
-    "ac2>=0.4.19",
+    "ac2>=0.5.25",
     "harbor[modal]==0.20.0",
     "pydantic>=2.0.0",
 ]

@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -17,7 +17,7 @@ ac2 = false
 
 [[package]]
 name = "ac2"
-version = "0.4.19"
+version = "0.5.27"
 source = { registry = "https://api.appliedcompute.com/v1/pypi/simple/" }
 dependencies = [
     { name = "anthropic" },
@@ -44,16 +44,18 @@ dependencies = [
     { name = "pydantic" },
     { name = "pyjwt" },
     { name = "python-dotenv" },
+    { name = "pyyaml" },
     { name = "requests" },
     { name = "tenacity" },
+    { name = "typing-extensions" },
     { name = "urllib3" },
     { name = "uvicorn", extra = ["standard"] },
     { name = "websockets" },
     { name = "zstandard" },
 ]
-sdist = { url = "https://api.appliedcompute.com/v1/pypi/simple/ac2/0.4.19/ac2-0.4.19.tar.gz", hash = "sha256:72f7deb3cfcbb74b98a4121d9fc92f3573e8cbbde26b840c94bb9afb847a4836", upload-time = "2026-11-25T17:07:42.534Z" }
+sdist = { url = "https://api.appliedcompute.com/v1/pypi/simple/ac2/0.5.27/ac2-0.5.27.tar.gz", hash = "sha256:705615c935cf16809e80625548ac5a31a210ada0144de4319221b6ea8d6c351e", upload-time = "2026-12-18T21:57:42.015Z" }
 wheels = [
-    { url = "https://api.appliedcompute.com/v1/pypi/simple/ac2/0.4.19/ac2-0.4.19-py3-none-any.whl", hash = "sha256:9819f95b0ef39c1b7b74f7053e3daf83ef3e1b1ecb0e7c8c31ce24e0e759ebbb", upload-time = "2026-11-25T17:07:42.195Z" },
+    { url = "https://api.appliedcompute.com/v1/pypi/simple/ac2/0.5.27/ac2-0.5.27-py3-none-any.whl", hash = "sha256:29d4e5f150c3985d472aafbaa738be418e2188cc50db8501f6c06568edf0afff", upload-time = "2026-12-18T21:57:41.714Z" },
 ]
 
 [[package]]
@@ -3904,25 +3906,16 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "ac2" },
-    { name = "pydantic" },
-]
-
-[package.optional-dependencies]
-harness = [
-    { name = "fastapi" },
     { name = "harbor", extra = ["modal"] },
-    { name = "uvicorn" },
+    { name = "pydantic" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "ac2", specifier = ">=0.4.19", index = "https://api.appliedcompute.com/v1/pypi/simple/" },
-    { name = "fastapi", marker = "extra == 'harness'", specifier = ">=0.115.0" },
-    { name = "harbor", extras = ["modal"], marker = "extra == 'harness'", specifier = "==0.20.0" },
+    { name = "ac2", specifier = ">=0.5.25", index = "https://api.appliedcompute.com/v1/pypi/simple/" },
+    { name = "harbor", extras = ["modal"], specifier = "==0.20.0" },
     { name = "pydantic", specifier = ">=2.0.0" },
-    { name = "uvicorn", marker = "extra == 'harness'", specifier = ">=0.34.0" },
 ]
-provides-extras = ["harness"]
 
 [[package]]
 name = "text-unidecode"

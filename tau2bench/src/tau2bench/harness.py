@@ -55,7 +55,7 @@ DOMAIN_ENVIRONMENT: dict[str, type[Environment]] = {
 
 @dataclass
 class Rollout:
-    env: Environment | None
+    env: Environment
     messages: list[dict[str, Any]]
     conversation: asyncio.Task[None]
     grading: asyncio.Task[ScoreResponse] | None = None
@@ -97,7 +97,6 @@ class Tau2Harness(Harness):
     async def collect_outputs(self, rollout_id: str) -> dict[str, Any] | None:
         rollout = self._rollout(rollout_id)
         if _error(rollout.conversation) is not None:
-            rollout.env = None
             return None
         return {
             "num_messages": len(rollout.messages),
@@ -120,9 +119,14 @@ class Tau2Harness(Harness):
         return GradingStatusResponse(status=GradingStatus.completed)
 
     async def collect_score(self, rollout_id: str) -> ScoreResponse:
-        score = await self._grading(rollout_id)
-        self._rollout(rollout_id).env = None
-        return score
+        return await self._grading(rollout_id)
+
+    async def stop(self, rollout_id: str) -> None:
+        if (rollout := self._rollouts.pop(rollout_id, None)) is None:
+            return
+        rollout.conversation.cancel()
+        if rollout.grading is not None:
+            rollout.grading.cancel()
 
     def _rollout(self, rollout_id: str) -> Rollout:
         if rollout_id not in self._rollouts:
