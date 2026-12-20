@@ -4,7 +4,7 @@
 [harness](https://docs.appliedcompute.com/platform/harnesses) that AC2 hosts,
 whose API is a front for an execution system. For each task the harness starts
 a [Harbor](https://github.com/harbor-framework/harbor) job; Harbor runs the
-agent you choose (OpenCode or mini-swe-agent) against a Modal
+agent you choose (OpenCode or mini-swe-agent) against an AC2
 sandbox and then runs the task's tests. AC2 serves the harness in a sandbox for
 the job, supplies the model endpoint for the agent, records the trace, and
 stores the score the harness returns.
@@ -14,8 +14,7 @@ the agent process fails, for example because the model endpoint rejects its
 calls, the harness reports the rollout as failed with no output and no score. A
 trial that ends at the task's agent timeout keeps its reward.
 
-You need the AC2 CLI, a [Modal](https://modal.com) account with a token ID and
-secret from its workspace settings, and an OpenAI API key for the eval's model.
+You need the AC2 CLI and an OpenAI API key for the eval's model.
 Training calls the model being trained and needs no key.
 
 ## Set up the project
@@ -26,8 +25,6 @@ Install AC2 first ([docs](https://docs.appliedcompute.com)): have an agent follo
 ac2 project init
 uv sync
 uv run python upload_dataset.py
-ac2 secrets put --key MODAL_TOKEN_ID --value <modal-token-id>
-ac2 secrets put --key MODAL_TOKEN_SECRET --value <modal-token-secret>
 ac2 secrets put --key OPENAI_API_KEY --value <openai-api-key>
 ```
 
@@ -51,7 +48,7 @@ uv run python -m terminal_bench_harbor.eval
 
 It runs the three tasks in `terminal-bench-smoke` on `gpt-6-luna` through
 the harness and prints the eval ID. Check the result with
-`ac2 eval get <eval-id>`. Each task starts its own Modal sandbox and gives the
+`ac2 eval get <eval-id>`. Each task starts its own AC2 sandbox and gives the
 agent 15 minutes. Pass `--model` for another model, and
 `--dataset terminal-bench-2-1-smoke` for the Terminal-Bench 2.1 tasks.
 
@@ -63,7 +60,16 @@ agent 15 minutes. Pass `--model` for another model, and
 Pass `--dataset terminal-bench` or `--dataset terminal-bench-2-1` to run all 89
 tasks. Terminal-Bench sets each task's agent timeout, and some tasks allow the
 agent two hours or more. AC2 waits two hours for a rollout and then records it
-as an error and stops the Harbor trial and its Modal sandbox.
+as an error and stops the Harbor trial and its sandbox.
+
+## Test metrics
+
+Besides the reward, each score's `artifacts` hold `tests`: how many of the
+task's pytest tests passed, out of the total, read from the `verifier/ctrf.json`
+the tests write. It is `null` when there is no report. Terminal-Bench has no
+fail-to-pass / pass-to-pass split; see
+[swebench-opencode](../swebench-opencode/) for that. Read them back with
+`client.analytics.scores(run_ids=["<eval-id>"]).select("datapoint_id", "score", "artifacts")`.
 
 ## Run training
 
@@ -79,7 +85,7 @@ It runs one training step of `Qwen/Qwen3.6-35B-A3B` with two rollouts of one tas
 prints the training run ID. Check the run with `ac2 train get <train-id>`. It
 takes the same `--agent` and `--dataset` flags as the eval; pass `--steps`,
 `--samples-per-problem`, or `--problem-batch-size` to run more. The rollouts of
-a step all start at once, each in its own Modal sandbox.
+a step all start at once, each in its own AC2 sandbox.
 
 Each rollout gets a `max_response_len` of 65,536 tokens.
 
@@ -87,9 +93,11 @@ Each rollout gets a `max_response_len` of 65,536 tokens.
 
 Each job pushes your project and passes it `TerminalBenchHarness` with the agent
 you chose. AC2 installs the project in a sandbox and serves the harness there.
-The job selects the two Modal secrets, so only that sandbox sees them. One
-sandbox, with 4 CPUs and 16 GiB, serves every rollout of the job, and the agent
-runs in each task's Modal sandbox.
+One sandbox, with 4 CPUs and 16 GiB, serves every rollout of the job, and the
+agent runs in each task's own AC2 sandbox, which Harbor creates through ac2's
+`AC2SandboxEnvironment`. An AC2 sandbox builds a Dockerfile without a build
+context, so it starts each Terminal-Bench task from the task's prebuilt
+`docker_image`.
 Everything the harness imports must be in the project's `dependencies`.
 
 `TerminalBenchHarness` in
@@ -101,20 +109,20 @@ is the whole AC2 integration. AC2 calls its seven routes:
   `env_params`, creates a rollout ID, and returns it. `Idempotency-Key` makes a
   retried request return the same ID.
 - `/get_status` reports `running` until the Harbor job finishes, then
-  `completed`, or `failed` with Harbor's error message.
-- `/collect_outputs` returns Harbor's job and trial IDs and the verifier
-  rewards, or `null` for a trial with no usable reward. Harbor runs the tests
-  even when the trial reports an error; the harness discards that reward unless
-  the error is the agent timeout.
+  `completed`, or `failed` with the error. A rollout fails when the agent
+  errors, unless the error is the agent timeout, or when the verifier writes no
+  usable reward.
+- `/collect_outputs` returns the trial's URI, verifier reward and test counts,
+  or `null` for a failed rollout.
 - `/submit_grading`, `/get_grading_status`, and `/collect_score` are the grading
   half. Harbor has already run the tests by the time the rollout finishes, so
-  grading completes at once and `/collect_score` returns the verifier reward. A
-  trial with no usable reward fails grading.
+  grading completes at once and `/collect_score` returns the verifier reward
+  with the test counts in its `artifacts`. A failed rollout fails grading.
 - `/stop` arrives once AC2 is done with the rollout, finished or not. It cancels
-  the Harbor job if it is still running, which terminates its Modal sandbox, and
+  the Harbor job if it is still running, which terminates its sandbox, and
   drops the rollout from memory.
 
-`_run_harbor` builds the Harbor agent for `--agent` and points it at the URL
+`_agent_config` builds the Harbor agent for `--agent` and points it at the URL
 and key from `/submit`. The agent's model calls therefore go to the model
 selected for the job, and AC2 records them even though the agent runs outside
 the AC2 job.
@@ -124,10 +132,10 @@ the AC2 job.
 - `mini-swe-agent` reads the URL and key from `OPENAI_BASE_URL` and
   `OPENAI_API_KEY` in the sandbox environment.
 
-The harness keeps each rollout's Harbor job and outputs in memory until `/stop`,
+The harness keeps each rollout as an `asyncio` task in memory until `/stop`,
 in the job's one harness sandbox.
 
-To put your own execution system behind the same routes, replace `_run_harbor`
+To put your own execution system behind the same routes, replace `run_rollout`
 with the call that submits work to your scheduler, `HarborDataset` with the
 task settings your harness needs, and `RolloutOutput` with what you want
 recorded.

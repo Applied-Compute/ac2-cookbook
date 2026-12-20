@@ -4,7 +4,7 @@ A [harness](https://docs.appliedcompute.com/platform/harnesses) that runs the
 unmodified OpenCode CLI on
 [SWE-bench Verified](https://www.swebench.com/) tasks. For each task the harness
 starts a [Harbor](https://github.com/harbor-framework/harbor) job; Harbor runs
-OpenCode in a Modal sandbox built from the task's SWE-bench image and then runs
+OpenCode in an AC2 sandbox built from the task's SWE-bench image and then runs
 the task's tests. AC2 hosts the harness, serves the model OpenCode calls, and
 records the trace.
 
@@ -16,13 +16,11 @@ wrong answer.
 
 Use it as the starting point for a coding agent that needs a sandbox per
 rollout: in [`harness.py`](src/swebench_opencode/harness.py), replace Harbor's
-`opencode` agent in `_run_harbor` with your agent, or the Harbor dataset with
+`opencode` agent in `run_rollout` with your agent, or the Harbor dataset with
 your own tasks.
 
 You need the AC2 CLI and:
 
-- A [Modal](https://modal.com) account. The sandboxes run there and Modal bills
-  you for them. Create a token ID and secret in your Modal workspace settings.
 - An OpenAI API key for the eval's model, `gpt-6-luna`. Training calls the
   model being trained and needs no key.
 
@@ -34,8 +32,6 @@ Install AC2 first ([docs](https://docs.appliedcompute.com)): have an agent follo
 ac2 project init
 uv sync
 uv run python upload_dataset.py
-ac2 secrets put --key MODAL_TOKEN_ID --value <modal-token-id>
-ac2 secrets put --key MODAL_TOKEN_SECRET --value <modal-token-secret>
 ac2 secrets put --key OPENAI_API_KEY --value <openai-api-key>
 ```
 
@@ -52,7 +48,28 @@ uv run python -m swebench_opencode.eval
 
 It runs the two tasks through the harness, one at a time, and prints the eval
 ID. Check the result with `ac2 eval get <eval-id>`. The first rollout of a task
-is slower because Modal builds an image from the task's public SWE-bench image.
+is slower because AC2 builds an image from the task's public SWE-bench image.
+
+## Test metrics
+
+Besides the reward, each score's `artifacts` hold `tests`: how many
+fail-to-pass (F2P) tests, which the fix must make pass, and pass-to-pass (P2P)
+tests, which must keep passing, passed and failed. They come from the
+`verifier/report.json` that Harbor's SWE-bench verifier writes, and are `null`
+when the tests produced no report. Read them back with AC2 analytics:
+
+```python
+from ac2.sdk import Client
+
+client = Client(project="swebench-opencode")
+for row in (
+    client.analytics.scores(run_ids=["<eval-id>"])
+    .filter(parent_score_id="")
+    .select("datapoint_id", "score", "artifacts")
+    .iter_rows()
+):
+    print(row["datapoint_id"], row["score"], row["artifacts"])
+```
 
 ## Run training
 
@@ -72,8 +89,8 @@ its own sandbox.
 Each job pushes your project and passes it `SwebenchHarness`. AC2 installs the
 project in a sandbox and serves the harness there; one sandbox, with 4 CPUs and
 16 GiB, serves every rollout of the job, while OpenCode and the tests run in
-each task's Modal sandbox. The jobs select the two Modal secrets, so only the
-harness sandbox sees them. Everything the harness imports must be in the
+each task's own AC2 sandbox, which Harbor creates through ac2's
+`AC2SandboxEnvironment`, so no sandbox provider account is needed. Everything the harness imports must be in the
 project's `dependencies`. The harness sandbox has no `git`, so the tasks come
 from a Harbor Hub package, which Harbor downloads over HTTPS, rather than a
 git-backed registry dataset.
@@ -86,29 +103,29 @@ whole AC2 integration. AC2 calls its seven routes:
   `env_params`, creates a rollout ID, and returns it. `Idempotency-Key` makes a
   retried request return the same ID.
 - `/get_status` reports `running` until the Harbor job finishes, then
-  `completed`, or `failed` with Harbor's error message.
-- `/collect_outputs` returns Harbor's job and trial IDs and the verifier
-  rewards, or `null` for a trial with no usable reward. Harbor runs the tests
-  even when the trial reports an error; the harness discards that reward unless
-  the error is the agent timeout.
+  `completed`, or `failed` with the error. A rollout fails when the agent
+  errors, unless the error is the agent timeout, or when the verifier writes no
+  usable reward.
+- `/collect_outputs` returns the trial's URI, verifier reward and test counts,
+  or `null` for a failed rollout.
 - `/submit_grading`, `/get_grading_status`, and `/collect_score` are the grading
   half. Harbor has already run the tests by the time the rollout finishes, so
-  grading completes at once and `/collect_score` returns the verifier reward. A
-  trial with no usable reward fails grading.
+  grading completes at once and `/collect_score` returns the verifier reward
+  with the test counts in its `artifacts`. A failed rollout fails grading.
 - `/stop` arrives once AC2 is done with the rollout, finished or not. It cancels
-  the Harbor job if it is still running, which terminates its Modal sandbox, and
+  the Harbor job if it is still running, which terminates its sandbox, and
   drops the rollout from memory.
 
 Harbor's verifier grades with the `swebench` package, as the official SWE-bench
 harness does. The task's settings give OpenCode and the tests 50 minutes each.
 
-`_run_harbor` configures Harbor's `opencode` agent with one OpenCode provider
+`run_rollout` configures Harbor's `opencode` agent with one OpenCode provider
 whose `baseURL` is the URL from `/submit` and whose key is read from the
 sandbox environment. OpenCode's model calls therefore go to the model selected
 for the job, and AC2 records them even though the sandbox is outside the AC2
 job.
 
-The harness keeps each rollout's Harbor job and outputs in memory until `/stop`,
+The harness keeps each rollout as an `asyncio` task in memory until `/stop`,
 in the job's one harness sandbox.
 
 `upload_dataset.py` gives each AC2 task the issue text as its input and the
