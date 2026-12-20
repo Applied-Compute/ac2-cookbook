@@ -3790,7 +3790,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "ac2", specifier = ">=0.5.30", index = "https://api.appliedcompute.com/v1/pypi/simple/" },
+    { name = "ac2", specifier = ">=0.5.29", index = "https://api.appliedcompute.com/v1/pypi/simple/" },
     { name = "harbor", specifier = "==0.20.0" },
     { name = "pydantic", specifier = ">=2.0.0" },
 ]
