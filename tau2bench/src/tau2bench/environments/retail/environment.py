@@ -152,9 +152,6 @@ class RetailEnvironment(Environment):
     async def teardown(self) -> None:
         return None
 
-    def _save_db(self) -> None:
-        return None
-
     def _get_order(self, order_id: str) -> Order:
         if order_id not in self._db.orders:
             raise ValueError("Order not found")
@@ -229,7 +226,6 @@ class RetailEnvironment(Environment):
         order.status = "cancelled"
         order.cancel_reason = reason
         order.payment_history.extend(refunds)
-        self._save_db()
         return _model_to_json(order)
 
     @tool("Exchange items in a delivered order to new items of the same product type.")
@@ -275,7 +271,6 @@ class RetailEnvironment(Environment):
         order.exchange_new_items = sorted(new_item_ids_list)
         order.exchange_payment_method_id = payment_method_id
         order.exchange_price_difference = diff_price
-        self._save_db()
         return _model_to_json(order)
 
     @tool("Find user id by first name, last name, and zip code.")
@@ -359,7 +354,6 @@ class RetailEnvironment(Environment):
             country=country,
             zip=zip,
         )
-        self._save_db()
         return _model_to_json(order)
 
     @tool("Modify items in a pending order to new items of the same product type.")
@@ -423,7 +417,6 @@ class RetailEnvironment(Environment):
             item.options = variant.options
         order.status = "pending (item modified)"
 
-        self._save_db()
         return _model_to_json(order)
 
     @tool("Modify the payment method of a pending order.")
@@ -472,7 +465,6 @@ class RetailEnvironment(Environment):
             old_payment_method.balance += amount
             old_payment_method.balance = round(old_payment_method.balance, 2)
 
-        self._save_db()
         return _model_to_json(order)
 
     @tool("Modify the default address of a user.")
@@ -495,7 +487,6 @@ class RetailEnvironment(Environment):
             country=country,
             zip=zip,
         )
-        self._save_db()
         return _model_to_json(user)
 
     @tool("Return some items of a delivered order.")
@@ -525,7 +516,6 @@ class RetailEnvironment(Environment):
         order.status = "return requested"
         order.return_items = sorted(item_ids_list)
         order.return_payment_method_id = payment_method_id
-        self._save_db()
         return _model_to_json(order)
 
     @tool("Transfer the user to a human agent.")
